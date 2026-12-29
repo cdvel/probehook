@@ -187,7 +187,7 @@ pub fn plugin_definitions(
     notes: &mut Vec<String>,
 ) -> Vec<Definition> {
     let display = |p: &Path| r.paths.display(p);
-    let scope = plugin.enabled_scope(r);
+    let scope = plugin.scope;
     let root = &plugin.root;
     let mut found: Vec<(ComponentKind, PathBuf, String)> = Vec::new();
 

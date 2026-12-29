@@ -83,7 +83,8 @@ pub fn discover(opts: &Options) -> anyhow::Result<Discovery> {
 
     let display = |p: &Path| r.paths.display(p);
     for plugin in plugins::enabled(&r, &mut notes) {
-        let origin = Origin::plugin(plugin.enabled_scope(&r));
+        let status = r.hook_status(Origin::plugin(plugin.scope));
+        let status = plugin.status.clone().and(status);
         let env = vec![
             ("CLAUDE_PROJECT_DIR".to_string(), project_dir.clone()),
             (
@@ -100,19 +101,22 @@ pub fn discover(opts: &Options) -> anyhow::Result<Discovery> {
                 scope: Scope::Plugin(plugin.id.clone()),
                 source: &file.path,
                 only_in: None,
-                status: r.hook_status(origin),
+                status: status.clone(),
                 env: env.clone(),
             };
             add_hooks(&mut hooks, &file.events, &ctx);
         }
         for def in frontmatter::plugin_definitions(&r, &plugin, &mut notes) {
-            add_definition(&mut hooks, &r, &def, Scope::Plugin(plugin.id.clone()), &env);
+            let status = plugin.status.clone().and(def.hook_status(&r));
+            let scope = Scope::Plugin(plugin.id.clone());
+            add_definition(&mut hooks, &def, scope, status, &env);
         }
     }
 
     let env = [("CLAUDE_PROJECT_DIR".to_string(), project_dir)];
     for def in frontmatter::discover(&r.paths, &mut notes) {
-        add_definition(&mut hooks, &r, &def, settings_scope(def.scope), &env);
+        let status = def.hook_status(&r);
+        add_definition(&mut hooks, &def, settings_scope(def.scope), status, &env);
     }
 
     Ok(Discovery {
@@ -142,9 +146,9 @@ struct Context<'a> {
 /// Add the hooks in the frontmatter of a skill, command or subagent.
 fn add_definition(
     out: &mut Vec<Hook>,
-    r: &Resolved,
     def: &Definition,
     scope: Scope,
+    status: HookStatus,
     env: &[(String, String)],
 ) {
     let Some(events) = def.hooks() else {
@@ -157,7 +161,7 @@ fn add_definition(
             kind: def.kind,
             name: def.name.clone(),
         }),
-        status: def.hook_status(r),
+        status,
         env: env.to_vec(),
     };
     add_hooks(out, &events, &ctx);

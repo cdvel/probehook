@@ -61,6 +61,17 @@ pub enum HookStatus {
 }
 
 impl HookStatus {
+    /// Both must hold: ignored wins over waiting for trust, which wins over active.
+    pub fn and(self, other: HookStatus) -> HookStatus {
+        match (self, other) {
+            (HookStatus::Ignored(why), _) | (_, HookStatus::Ignored(why)) => {
+                HookStatus::Ignored(why)
+            }
+            (HookStatus::AfterTrust, _) | (_, HookStatus::AfterTrust) => HookStatus::AfterTrust,
+            _ => HookStatus::Active,
+        }
+    }
+
     /// True when probing this hook is meaningful.
     pub fn runs(&self) -> bool {
         !matches!(self, HookStatus::Ignored(_))

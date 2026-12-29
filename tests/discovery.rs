@@ -375,3 +375,96 @@ fn policy_flags_turn_off_frontmatter_hooks() {
     let c = with_managed(r#"{"disableAllHooks": true}"#);
     assert!(c.hooks().iter().all(|h| !h.status.runs()));
 }
+
+#[test]
+fn plugins_the_repository_provides_load_in_place() {
+    let c = Case::load("repo-plugins");
+
+    let lint = c.hook("lint-guard.sh");
+    assert_eq!(lint.scope, Scope::Plugin("lint@team".into()));
+    assert_eq!(lint.status, HookStatus::Active);
+    let root = c.root.join("project/plugins/lint").display().to_string();
+    assert_eq!(c.env(lint, "CLAUDE_PLUGIN_ROOT"), Some(root.as_str()));
+
+    let helper = c.hook("helper-guard.sh");
+    assert_eq!(helper.scope, Scope::Plugin("helper@skills-dir".into()));
+    assert_eq!(helper.status, HookStatus::Active);
+    assert!(helper.runs_all_session());
+    let scan = c.hook("helper-scan.sh");
+    assert_eq!(limit(scan), (ComponentKind::Skill, "helper:scan"));
+
+    let mine = c.hook("mine-guard.sh");
+    assert_eq!(mine.scope, Scope::Plugin("mine@skills-dir".into()));
+
+    // Neither is on disk: one marketplace is remote, the other lists a remote plugin.
+    assert!(c.has_note("Plugin deploy@remote is enabled from marketplace remote"));
+    assert!(c.has_note("github acme/claude-plugins"));
+    assert!(c.has_note("Plugin ext@team is enabled from marketplace team"));
+    assert_eq!(c.hooks().len(), 4);
+}
+
+#[test]
+fn a_file_marketplace_resolves_to_its_root() {
+    let c = Case::load_in("repo-plugins", "", |root| {
+        let settings = r#"{
+            "extraKnownMarketplaces": {"team": {"source": {
+                "source": "file", "path": ".claude-plugin/marketplace.json"}}},
+            "enabledPlugins": {"lint@team": true}
+        }"#;
+        fs::write(root.join("project/.claude/settings.json"), settings).unwrap();
+    });
+    assert_eq!(c.hook("lint-guard.sh").status, HookStatus::Active);
+}
+
+#[test]
+fn repository_plugins_wait_for_trust_and_user_ones_do_not() {
+    let c = Case::load_in("repo-plugins", "", |root| {
+        // A relocated state file that trusts nothing.
+        fs::write(root.join("home/.claude/.claude.json"), "{}").unwrap();
+    });
+    for name in ["lint-guard.sh", "helper-guard.sh", "helper-scan.sh"] {
+        assert_eq!(c.hook(name).status, HookStatus::AfterTrust, "{name}");
+    }
+    assert_eq!(c.hook("mine-guard.sh").status, HookStatus::Active);
+}
+
+#[test]
+fn skills_directory_plugins_of_parent_folders_are_not_read() {
+    let c = Case::load_in("repo-plugins", "sub", |_| {});
+    let helper = Scope::Plugin("helper@skills-dir".into());
+    assert!(c.hooks().iter().all(|h| h.scope != helper));
+    assert_eq!(c.hook("mine-guard.sh").status, HookStatus::Active);
+}
+
+#[test]
+fn managed_marketplace_lists_block_repository_plugins() {
+    let with_managed = |settings: &'static str| {
+        Case::load_in("repo-plugins", "", move |root| {
+            fs::create_dir_all(root.join("managed")).unwrap();
+            fs::write(root.join("managed/managed-settings.json"), settings).unwrap();
+        })
+    };
+    let ignored =
+        |h: &Hook, key: &str| matches!(&h.status, HookStatus::Ignored(why) if why.contains(key));
+
+    // An empty allowlist allows nothing.
+    let c = with_managed(r#"{"strictKnownMarketplaces": []}"#);
+    assert!(c.has_note("strictKnownMarketplaces doesn't allow this marketplace"));
+    for name in ["helper-guard.sh", "helper-scan.sh", "mine-guard.sh"] {
+        assert!(ignored(c.hook(name), "strictKnownMarketplaces"), "{name}");
+    }
+    assert_eq!(c.hooks().len(), 3, "lint@team doesn't load");
+
+    let c = with_managed(r#"{"blockedMarketplaces": [{"source": "skills-dir"}]}"#);
+    assert!(ignored(c.hook("mine-guard.sh"), "blockedMarketplaces"));
+    assert_eq!(c.hook("lint-guard.sh").status, HookStatus::Active);
+}
+
+#[test]
+fn enabled_plugins_can_turn_a_skills_directory_plugin_off() {
+    let c = Case::load_in("repo-plugins", "", |root| {
+        let settings = r#"{"enabledPlugins": {"mine@skills-dir": false}}"#;
+        fs::write(root.join("home/.claude/settings.json"), settings).unwrap();
+    });
+    assert!(!c.hook("mine-guard.sh").status.runs());
+}

@@ -1,0 +1,8 @@
+{
+  "name": "team",
+  "owner": { "name": "Team" },
+  "plugins": [
+    { "name": "lint", "source": "./plugins/lint" },
+    { "name": "ext", "source": { "source": "github", "repo": "acme/ext" } }
+  ]
+}
