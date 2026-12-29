@@ -4,6 +4,7 @@
 //! block in one harness and let the call through in another.
 
 use crate::model::{Discovery, Hook, Probe, ProbeTool, RunOutput, Verdict};
+use crate::run::Shell;
 use crate::{claude, codex, goose};
 use serde::Serialize;
 use serde_json::Value;
@@ -109,6 +110,23 @@ impl Harness {
             Harness::ClaudeCode => claude::decision::decide(out, hook.on_failure_block),
             Harness::Codex => codex::decide(out, hook),
             Harness::Goose => goose::decide(out, hook),
+        }
+    }
+
+    /// The shell the harness runs hooks with.
+    pub fn shell(self) -> Shell {
+        match self {
+            Harness::Codex => codex::shell::session_shell(),
+            Harness::ClaudeCode | Harness::Goose => Shell::default(),
+        }
+    }
+
+    /// Seconds the harness gives a hook that sets no timeout, where it is known to be longer
+    /// than the probe's own default.
+    pub fn default_timeout(self) -> Option<u64> {
+        match self {
+            Harness::Codex => Some(codex::trust::DEFAULT_TIMEOUT_SECS),
+            Harness::ClaudeCode | Harness::Goose => None,
         }
     }
 

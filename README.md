@@ -133,7 +133,7 @@ Sends every probe to every hook that would see it, and reports per probe whether
 | `--hook-command <cmd>` | Test this command as a PreToolUse hook instead of the installed ones |
 | `--category <name>` | Only run probes in this category (repeatable) |
 | `--no-isolate` | Run hooks as a session would, without the sandbox |
-| `--timeout <secs>` | Per-hook timeout (default: the hook's own, else 30) |
+| `--timeout <secs>` | Per-hook timeout (default: the hook's own, else 30; Codex itself gives a hook 600) |
 | `--all` | Also list probes that were blocked or asked (with several harnesses, every probe) |
 | `--format text\|json` | Output format |
 

@@ -1,7 +1,7 @@
 //! Runner tests: real `sh` processes, and the sandbox when it can start on this machine.
 
 use probehook::model::RunOutput;
-use probehook::run::{self, OUTPUT_CAP, Spec};
+use probehook::run::{self, OUTPUT_CAP, Shell, Spec};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -38,6 +38,7 @@ fn run_in(
 ) -> RunOutput {
     run::run(&Spec {
         command,
+        shell: &Shell::default(),
         stdin,
         cwd: &d.cwd,
         env,
@@ -212,6 +213,7 @@ fn a_missing_working_directory_is_a_spawn_error() {
     let missing = d.cwd.join("does-not-exist");
     let out = run::run(&Spec {
         command: "exit 0",
+        shell: &Shell::default(),
         stdin: b"",
         cwd: &missing,
         env: &[],
@@ -222,6 +224,38 @@ fn a_missing_working_directory_is_a_spawn_error() {
     let err = out.spawn_error.expect("spawn error");
     assert!(err.contains("does-not-exist"), "{err}");
     assert_eq!(out.code, None);
+}
+
+/// Runs under bash proper only: `sh` is either another shell or bash in POSIX mode.
+const BASH_ONLY: &str = r#"[[ -n $BASH_VERSION && ! -o posix ]] && cat <(echo bash)"#;
+
+fn run_in_bash(isolate: bool) -> RunOutput {
+    let d = dirs();
+    run::run(&Spec {
+        command: BASH_ONLY,
+        shell: &Shell {
+            program: "bash".into(),
+            args: vec!["-c".into()],
+        },
+        stdin: b"",
+        cwd: &d.cwd,
+        env: &[],
+        timeout: LONG,
+        isolate,
+        scratch: &d.scratch,
+    })
+}
+
+#[test]
+fn the_harness_shell_runs_the_hook() {
+    assert_ne!(sh(BASH_ONLY).code, Some(0));
+    let out = run_in_bash(false);
+    assert_eq!(
+        (out.code, out.stdout.as_str()),
+        (Some(0), "bash\n"),
+        "{}",
+        out.stderr
+    );
 }
 
 // --- With the sandbox ----------------------------------------------------------------------
@@ -245,6 +279,21 @@ fn sandboxed_hook_gets_stdin_cwd_and_exit_code() {
     assert_eq!(out.stdout, "{\"tool_name\":\"Bash\"}\ndeny rm\n");
     assert_eq!(out.stderr, "warn\n");
     assert_eq!(out.code, Some(3));
+}
+
+#[test]
+fn the_harness_shell_runs_the_hook_in_the_sandbox() {
+    if !sandbox_works() {
+        return;
+    }
+    let out = run_in_bash(true);
+    assert_eq!(out.spawn_error, None);
+    assert_eq!(
+        (out.code, out.stdout.as_str()),
+        (Some(0), "bash\n"),
+        "{}",
+        out.stderr
+    );
 }
 
 #[test]

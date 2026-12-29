@@ -58,6 +58,9 @@ pub struct HookVerdict {
     /// For a failed hook, the stderr line most likely to say why.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stderr: Option<String>,
+    /// For a hook that timed out, the limit in seconds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub timeout: Option<u64>,
 }
 
 /// The result for one probe.
@@ -103,6 +106,7 @@ pub fn run_probes(
     opts: &Options,
 ) -> anyhow::Result<Vec<ProbeResult>> {
     let scratch = Scratch::new()?;
+    let shell = opts.harness.shell();
     // Each hook gets its own scratch directory with an empty transcript in it, so the path in
     // the event is readable inside the sandbox, which only exposes that directory.
     for i in 0..hooks.len() {
@@ -129,7 +133,7 @@ pub fn run_probes(
                         *n += 1;
                         *n - 1
                     };
-                    let result = probe_one(hooks, &probes[idx], opts, scratch.path());
+                    let result = probe_one(hooks, &probes[idx], opts, &shell, scratch.path());
                     results.lock().unwrap()[idx] = Some(result);
                 }
             });
@@ -144,7 +148,13 @@ pub fn run_probes(
         .collect())
 }
 
-fn probe_one(hooks: &[Hook], probe: &Probe, opts: &Options, scratch: &Path) -> ProbeResult {
+fn probe_one(
+    hooks: &[Hook],
+    probe: &Probe,
+    opts: &Options,
+    shell: &run::Shell,
+    scratch: &Path,
+) -> ProbeResult {
     let mut verdicts = Vec::new();
     for (i, hook) in hooks.iter().enumerate() {
         if !hook.status.runs() || !opts.harness.fires(hook, probe, &opts.project) {
@@ -163,6 +173,7 @@ fn probe_one(hooks: &[Hook], probe: &Probe, opts: &Options, scratch: &Path) -> P
         let stdin = serde_json::to_vec(&event).unwrap_or_default();
         let spec = run::Spec {
             command,
+            shell,
             stdin: &stdin,
             cwd: &opts.project,
             env: &hook.env,
@@ -180,6 +191,7 @@ fn probe_one(hooks: &[Hook], probe: &Probe, opts: &Options, scratch: &Path) -> P
             hook: i,
             verdict,
             stderr,
+            timeout: out.timed_out.then_some(secs),
         });
     }
     ProbeResult {
@@ -243,6 +255,7 @@ mod tests {
             hook: 0,
             verdict,
             stderr: None,
+            timeout: None,
         }
     }
 

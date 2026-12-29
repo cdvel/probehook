@@ -1,14 +1,13 @@
 //! Codex adapter: hook discovery, event shape, matching and decision rules, checked against
 //! Codex `rust-v0.174.0` (<https://github.com/openai/codex/tree/rust-v0.174.0>).
 //!
-//! Codex runs a command hook with the user's shell and `-c` (`bash -c`, `zsh -c`; Codex
-//! falls back to `$SHELL`, then `/bin/sh`), not as a login shell, in its own process group,
-//! with the session's working directory and the event JSON on stdin. The probe runs hooks
-//! with `sh -c`, which gives the same result unless the command relies on shell-specific
-//! syntax or on startup files. Codex passes its own environment and adds nothing for a
+//! Codex runs a command hook with the user's shell and `-c` (`bash -c`, `zsh -c`), not as a
+//! login shell, in its own process group, with the session's working directory and the event
+//! JSON on stdin. `shell` picks the same shell for the probe. Codex passes its own environment and adds nothing for a
 //! hook outside a plugin; plugin hooks also get `PLUGIN_ROOT`, `CLAUDE_PLUGIN_ROOT`,
 //! `PLUGIN_DATA` and `CLAUDE_PLUGIN_DATA`, and `discover` sets those per hook. A hook with
-//! no `timeout` gets 600 seconds in Codex; the probe uses its own default.
+//! no `timeout` gets 600 seconds in Codex; the probe uses its own shorter default and says so
+//! when a hook reaches it.
 //!
 //! Source: `codex-rs/hooks/src/engine/command_runner.rs` (`run_command`),
 //! `codex-rs/core/src/session/mod.rs` (`build_hooks_config`) and
@@ -23,6 +22,7 @@ pub mod matcher;
 pub mod plugins;
 pub mod sandbox;
 mod sha256;
+pub mod shell;
 pub mod trace;
 pub mod trust;
 
