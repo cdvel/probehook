@@ -57,6 +57,7 @@ mod tests {
             timeout: None,
             on_failure_block: false,
             scope: Scope::Plugin("guard (project)".into()),
+            only_in: None,
             source: "/p/.agents/plugins/guard/hooks/hooks.json".into(),
             status: HookStatus::Active,
             env: Vec::new(),

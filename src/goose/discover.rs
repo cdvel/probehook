@@ -138,6 +138,7 @@ pub fn discover(opts: &DiscoverOptions) -> anyhow::Result<Discovery> {
                 timeout: action.timeout,
                 on_failure_block: action.on_failure_block,
                 scope: Scope::Plugin(label.clone()),
+                only_in: None,
                 source: file.clone(),
                 status,
                 env: env.clone(),

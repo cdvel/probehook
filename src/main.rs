@@ -513,6 +513,7 @@ fn real_main() -> Result<ExitCode> {
                         timeout: None,
                         on_failure_block: false,
                         scope: Scope::Cli,
+                        only_in: None,
                         source: PathBuf::from("--hook-command"),
                         status: HookStatus::Active,
                         env: harness.hook_env(&project),

@@ -357,6 +357,7 @@ impl<'a> Run<'a> {
             timeout,
             on_failure_block: on_failure == Some(FailurePolicy::Block),
             scope: source.scope.clone(),
+            only_in: None,
             source: source.path.clone(),
             status,
             env: source.env.clone(),

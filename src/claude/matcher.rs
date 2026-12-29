@@ -109,6 +109,7 @@ mod tests {
             timeout: None,
             on_failure_block: false,
             scope: Scope::Project,
+            only_in: None,
             source: "/home/u/proj/.claude/settings.json".into(),
             status: HookStatus::Active,
             env: Vec::new(),

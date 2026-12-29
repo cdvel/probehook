@@ -1,13 +1,13 @@
 // Adapted from groundrules (MIT), src/claude/resolve.rs.
 //! Resolve loaded files into the settings that decide which hooks run.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
 use super::load::{Kind, Loaded, Scope, load};
 use super::merge::{Node, SrcId};
-use super::paths::{Paths, main_checkout};
+use super::paths::{Paths, git_root, main_checkout};
 use crate::model::HookStatus;
 
 /// Hook settings only honored in managed policy.
@@ -30,6 +30,16 @@ pub enum Origin {
     /// from `allowManagedHooksOnly`. `repo` is true when project or local settings enable it,
     /// which makes it wait for workspace trust.
     Plugin { managed: bool, repo: bool },
+}
+
+impl Origin {
+    /// A plugin that a settings file of `scope` enables.
+    pub fn plugin(scope: Scope) -> Self {
+        Origin::Plugin {
+            managed: scope == Scope::Managed,
+            repo: scope.is_repo(),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -71,6 +81,22 @@ impl Resolved {
             .leaf(key)
             .filter(|l| l.value == Value::Bool(true))
             .map(|l| l.src)
+    }
+
+    /// Whether trust was accepted for `dir` itself or for its repository root (the main
+    /// checkout's for a linked worktree), not only for a folder in between or above.
+    pub fn trusted_folder(&self, dir: &Path) -> bool {
+        let accepted = |d: &Path| {
+            projects(&self.loaded).and_then(|p| p.get(d.to_str()?)?.get("hasTrustDialogAccepted"))
+                == Some(&Value::Bool(true))
+        };
+        let root = git_root(dir);
+        accepted(dir)
+            || root.as_deref().is_some_and(accepted)
+            || root
+                .as_deref()
+                .and_then(main_checkout)
+                .is_some_and(|m| accepted(&m))
     }
 
     /// Whether Claude Code runs a hook from `origin`.
