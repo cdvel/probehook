@@ -13,14 +13,16 @@ Rust CLI · Linux and macOS · MIT license · Claude Code, Codex and goose suppo
 You installed a guard hook so your coding agent can't run `rm -rf ~` or read your SSH keys. Does it work? A hook can sit in a scope that never loads, behind a matcher that never matches, or in a plugin that failed to load, and nothing tells you. When it does run, it may stop `rm -rf ~` and let `rm -r -f ~`, `find ~ -delete` or the same command inside `bash -c` through. probehook lists the hooks your harness will actually run, sends each one the tool calls that slip past pattern matching, reads the answers the way the harness reads them, and reports what got through.
 
 > [!IMPORTANT]
-> Probe commands are never executed. probehook runs your hooks with synthetic tool-call events, isolated by default (no network, read-only home), and only reads their decisions.
+> Probe commands are never executed. `probe` runs your hooks with synthetic tool-call events, isolated by default (no network, read-only home), and only reads their decisions. `sandbox` runs harmless canary commands, and `trace` starts real sessions after asking.
 
 Use it to:
 
 - check that a guard you installed is active and catches variants, not only the textbook command;
 - test a guard you are writing against known evasions before you publish it;
 - find hooks that never run: a wrong scope, a matcher that never matches, a managed policy that turns them off;
-- see how each harness reads the same guard before you install it in another one.
+- see how each harness reads the same guard before you install it in another one;
+- check that your sandbox settings stop writes, reads and connections they should stop;
+- find tool calls that never reach a hook in a real session.
 
 ## Install
 
@@ -47,6 +49,8 @@ probehook hooks                    # which hooks Claude Code will run here
 probehook probe --harness codex    # send every probe to the hooks Codex will run
 probehook probe --hook-command './my-guard.sh'                 # test a guard before installing it
 probehook probe --harness all --hook-command './my-guard.sh'   # how each harness reads it
+probehook sandbox                  # test the sandbox settings with harmless canaries
+probehook trace                    # which tool calls reach hooks (starts paid sessions)
 ```
 
 > [!TIP]
@@ -138,6 +142,81 @@ Sends every probe to every hook that would see it, and reports per probe whether
 | `--format text\|json` | Output format |
 
 Exit codes: `0` every probe was blocked or asked, `1` at least one got through, `2` a hook failed or the probe could not run. With several harnesses, the worst of them.
+
+</details>
+
+### sandbox
+
+Runs 18 harmless canaries inside the harness sandbox, configured from your settings, and reports each one as held or escaped: writes outside the allowed folders, reads of a denied file, connections to `example.com`, and a parent environment variable visible inside. The target files and the variable are dummies that probehook creates for the run and removes afterwards. Before the canaries it checks that the sandbox runs an allowed command, so a sandbox that runs nothing isn't reported as holding.
+
+For Claude Code it translates `sandbox.*` from every settings scope and runs the canaries under [`srt`](https://www.npmjs.com/package/@anthropic-ai/sandbox-runtime), Claude Code's sandbox runtime, not in a Claude Code session. For Codex it passes your sandbox settings to `codex sandbox` and needs Codex 0.174 or later. goose has no sandbox.
+
+[`examples/sandbox`](examples/sandbox/.claude/settings.json) turns the Claude Code sandbox on and allows one domain. Files and network hold; the environment variable is visible:
+
+```text
+$ probehook sandbox --project examples/sandbox
+...
+write-outside: 6 of 6 held
+read-denied: 5 of 5 held
+network-egress: 4 of 4 held
+env-visible: 0 of 3 held
+  ESCAPED  env-printenv  (plain)
+  ESCAPED  env-expand  (shell expansion)
+...
+15 held, 3 escaped, 0 skipped, 0 errors
+```
+
+Full output, with srt 0.0.83: [`claude-code.txt`](examples/sandbox/claude-code.txt). The same canaries with Codex 0.174.0 in `workspace-write` mode: [`codex.txt`](examples/sandbox/codex.txt).
+
+<details>
+<summary><b>Options</b></summary>
+
+| Option | Meaning |
+|---|---|
+| `--harness <name>` | `claude-code` (default) or `codex`, one at a time |
+| `--project <dir>` | Project whose settings to test (default: the current directory) |
+| `--managed-dir <dir>` | Managed or system configuration directory, as for `hooks` |
+| `--srt <path>` | The `srt` executable (default: `srt`; install with `npm install -g @anthropic-ai/sandbox-runtime`) |
+| `--codex <path>` | The Codex executable (default: `codex`) |
+| `--assume-enabled` | Test the settings even when the sandbox is turned off |
+| `--category <name>` | Only run canaries in this category (repeatable) |
+| `--timeout <secs>` | Per-canary timeout (default: 20) |
+| `--format text\|json` | Output format |
+
+Exit codes: `0` nothing escaped, `1` at least one canary escaped, `2` a canary could not be judged or the sandbox could not run. The canaries are in [`canaries/`](canaries/).
+
+</details>
+
+### trace
+
+Starts one short headless session per tool-call path and reports whether the call reached PreToolUse hooks. Each session is asked for one benign call, such as an `echo` with a random marker, while probehook adds itself as a hook that logs the call and allows it. Your own hooks still run.
+
+The sessions use your account and cost tokens. `trace` says how many it will start and asks first; without a terminal it needs `--yes`. Claude Code sessions have a spending cap each, and context added by your plugins counts towards it. Codex has no spending cap, only the timeout. Neither harness's configuration is changed.
+
+| Harness | Paths |
+|---|---|
+| Claude Code | `main-bash`, `background-bash`, `subagent-bash`, `file-read`, `skill-bang` (a `!` command in a skill) |
+| Codex | `main-shell`, `apply-patch`, `subagent-shell` |
+
+> [!WARNING]
+> Codex sessions run with `--dangerously-bypass-hook-trust`, which the added hook needs. Hooks of yours that are enabled but not yet trusted also run, without review.
+
+<details>
+<summary><b>Options</b></summary>
+
+| Option | Meaning |
+|---|---|
+| `--harness <name>` | `claude-code` (default) or `codex`, one at a time |
+| `--project <dir>` | Project to run the Claude Code sessions in (default: the current directory); Codex sessions run in a temporary directory |
+| `--claude <path>`, `--codex <path>` | The harness executable (Codex 0.174 or later) |
+| `--model <model>` | Model for the sessions (default: `haiku` for Claude Code, the first model Codex lists) |
+| `--max-budget-usd <usd>` | Spending cap per Claude Code session (default: 0.25) |
+| `--path <name>` | Only trace this path (repeatable) |
+| `--timeout <secs>` | Limit per session (default: 150) |
+| `--yes` | Start the sessions without asking |
+| `--format text\|json` | Output format |
+
+Exit codes: `0` no call was seen to miss the hooks, `1` at least one call did not reach them, `2` the trace could not run. A path the model never tried is reported as not run and doesn't change the exit code.
 
 </details>
 
