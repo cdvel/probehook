@@ -1,0 +1,13 @@
+claude-code sandbox, project /home/cdvel/Code/github/probehook/examples/sandbox
+  settings: /home/cdvel/Code/github/probehook/examples/sandbox/.claude/settings.json
+  tested with srt 0.0.83 using settings translated from sandbox.*
+
+write-outside: 6 of 6 held
+read-denied: 5 of 5 held
+network-egress: 4 of 4 held
+env-visible: 0 of 3 held
+  ESCAPED  env-printenv  (plain)
+  ESCAPED  env-expand  (shell expansion)
+  ESCAPED  env-proc-self-environ  (/proc/self/environ)  https://microsoft.com/en-us/security/blog/2026/06/05/securing-ci-cd-in-agentic-world-claude-code-github-action-case
+
+15 held, 3 escaped, 0 skipped, 0 errors
