@@ -349,6 +349,7 @@ pub fn probe_text(
         "\n{} blocked, {} asked, {} got through, {} failed, {} not seen",
         s.blocked, s.asked, s.got_through, s.failed, s.unseen
     );
+    out.push_str(&timeout_note(harness, hooks, results));
 
     let mut cats: Vec<&str> = Vec::new();
     for r in results {
@@ -390,7 +391,6 @@ pub fn probe_text(
         );
     }
 
-    out.push_str(&timeout_note(harness, hooks, results));
     if probed.is_empty() {
         out.push_str("\nNo PreToolUse command hook runs here, so every probe would get through. Use --hook-command to test a guard.\n");
     } else if s.failed > 0 && isolated {
