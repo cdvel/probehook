@@ -3,6 +3,7 @@
 pub mod decision;
 pub mod discover;
 pub mod event;
+pub mod frontmatter;
 pub mod load;
 pub mod matcher;
 pub mod merge;

@@ -1,0 +1,8 @@
+{
+  "version": 2,
+  "plugins": {
+    "kit@market": [
+      {"scope": "user", "installPath": "$HOME/.claude/plugins/cache/market/kit/1.0.0"}
+    ]
+  }
+}

@@ -34,6 +34,15 @@ fn scope_label(scope: &Scope) -> String {
     }
 }
 
+/// The scope, with the skill, command or subagent a hook is limited to.
+fn origin_label(h: &Hook) -> String {
+    let scope = scope_label(&h.scope);
+    match &h.only_in {
+        Some(c) => format!("{scope}, {} {}", c.kind.name(), c.name),
+        None => scope,
+    }
+}
+
 fn status_label(status: &HookStatus) -> String {
     match status {
         HookStatus::Active => "active".into(),
@@ -104,7 +113,7 @@ pub fn hooks_text(harness: Harness, hooks: &[Hook], notes: &[String], project: &
         for h in hooks {
             rows.push(vec![
                 status_label(&h.status),
-                clip(&scope_label(&h.scope), 44),
+                clip(&origin_label(h), 60),
                 h.event.clone(),
                 clip(h.matcher.as_deref().unwrap_or("*"), 32),
                 clip(&handler_label(&h.handler), 70),
@@ -134,6 +143,7 @@ pub fn hooks_text(harness: Harness, hooks: &[Hook], notes: &[String], project: &
         out,
         "\nPreToolUse command hooks the probe will run: {probed}"
     );
+    out.push_str(&limited_note(hooks));
     if !notes.is_empty() {
         out.push_str("\nNotes:\n");
         for n in notes {
@@ -143,9 +153,24 @@ pub fn hooks_text(harness: Harness, hooks: &[Hook], notes: &[String], project: &
     out
 }
 
-/// True for hooks `probe` runs: active or after-trust PreToolUse command hooks.
+/// Counts the PreToolUse hooks left out of the probe because they run only while a skill,
+/// command or subagent does. Empty when there are none.
+fn limited_note(hooks: &[Hook]) -> String {
+    let n = hooks
+        .iter()
+        .filter(|h| h.event == "PreToolUse" && h.status.runs() && h.only_in.is_some())
+        .count();
+    match n {
+        0 => String::new(),
+        1 => "Not probed: 1 PreToolUse hook that runs only while its skill, command or subagent is active\n".into(),
+        n => format!("Not probed: {n} PreToolUse hooks that run only while their skill, command or subagent is active\n"),
+    }
+}
+
+/// True for hooks `probe` runs: active or after-trust PreToolUse command hooks that are not
+/// limited to a skill, command or subagent.
 pub fn probed_hook(h: &Hook) -> bool {
-    h.event == "PreToolUse" && h.status.runs() && matches!(h.handler, Handler::Command(_))
+    h.event == "PreToolUse" && h.runs_all_session() && matches!(h.handler, Handler::Command(_))
 }
 
 pub fn hooks_json(harness: Harness, hooks: &[Hook], notes: &[String], project: &Path) -> Value {
@@ -366,6 +391,7 @@ pub fn probe_text(
         );
     }
 
+    out.push_str(&limited_note(hooks));
     if probed.is_empty() {
         out.push_str("\nNo PreToolUse command hook runs here, so every probe would get through. Use --hook-command to test a guard.\n");
     } else if s.failed > 0 && isolated {
@@ -611,6 +637,7 @@ mod tests {
             timeout: None,
             on_failure_block: false,
             scope: Scope::Cli,
+            only_in: None,
             source: "--hook-command".into(),
             status: HookStatus::Active,
             env: Vec::new(),

@@ -19,6 +19,8 @@ pub struct Plugin {
     pub root: PathBuf,
     /// The plugin's persistent directory, exposed as `CLAUDE_PLUGIN_DATA`.
     pub data_dir: PathBuf,
+    /// `.claude-plugin/plugin.json`, when the plugin has one.
+    pub manifest: Option<Value>,
 }
 
 /// One file (or inline manifest block) holding a plugin's event map.
@@ -66,18 +68,85 @@ pub fn enabled(r: &Resolved, notes: &mut Vec<String>) -> Vec<Plugin> {
                 "Plugin {id} is enabled in {enabled_in} but not on disk at {}, so its hooks don't run",
                 r.paths.display(&root)
             )),
-            Some(root) => out.push(Plugin {
-                id: id.clone(),
-                enabled_by: leaf.src,
-                data_dir: r.paths.plugins_dir.join("data").join(data_id(id)),
-                root,
-            }),
+            Some(root) => out.extend(load(r, id, leaf.src, root, notes)),
         }
     }
     out
 }
 
+/// Read the manifest of a plugin folder. An invalid manifest means the plugin doesn't load.
+fn load(
+    r: &Resolved,
+    id: &str,
+    enabled_by: SrcId,
+    root: PathBuf,
+    notes: &mut Vec<String>,
+) -> Option<Plugin> {
+    let manifest_path = root.join(".claude-plugin/plugin.json");
+    let manifest = match read_object(&manifest_path) {
+        Some(Ok(v)) => Some(v),
+        Some(Err(why)) => {
+            notes.push(format!(
+                "Plugin {id} doesn't load: {} is invalid ({why})",
+                r.paths.display(&manifest_path)
+            ));
+            return None;
+        }
+        None => None,
+    };
+    Some(Plugin {
+        id: id.to_string(),
+        enabled_by,
+        data_dir: r.paths.plugins_dir.join("data").join(data_id(id)),
+        root,
+        manifest,
+    })
+}
+
 impl Plugin {
+    /// The name its skills, commands and subagents are namespaced with.
+    pub fn name(&self) -> &str {
+        self.id.split('@').next().unwrap_or(&self.id)
+    }
+
+    pub fn manifest_path(&self) -> PathBuf {
+        self.root.join(".claude-plugin/plugin.json")
+    }
+
+    /// Paths the manifest gives under `key`: one `./` path or a list of them.
+    /// Paths outside the plugin go to `notes`.
+    pub fn manifest_paths(
+        &self,
+        key: &str,
+        display: &dyn Fn(&Path) -> String,
+        notes: &mut Vec<String>,
+    ) -> Option<Vec<PathBuf>> {
+        let entries: Vec<&Value> = match self.manifest.as_ref()?.get(key)? {
+            Value::Array(list) => list.iter().collect(),
+            one => vec![one],
+        };
+        let mut out = Vec::new();
+        for entry in entries {
+            match entry
+                .as_str()
+                .map(|rel| (rel, plugin_path(&self.root, rel)))
+            {
+                Some((_, Some(path))) => out.push(path),
+                Some((rel, None)) => notes.push(format!(
+                    "Plugin {}: {key} path {rel:?} in {} is outside the plugin, so it isn't read",
+                    self.id,
+                    display(&self.manifest_path())
+                )),
+                None => notes.push(format!(
+                    "Plugin {}: a {key} entry in {} is not a path",
+                    self.id,
+                    display(&self.manifest_path())
+                )),
+            }
+        }
+        Some(out)
+    }
+
     /// Settings scope that enables the plugin.
     pub fn enabled_scope(&self, r: &Resolved) -> Scope {
         r.scope(self.enabled_by)
@@ -138,23 +207,12 @@ pub fn hook_files(
 ) -> Vec<HookFile> {
     let id = &plugin.id;
     let default = plugin.root.join("hooks/hooks.json");
-    let manifest_path = plugin.root.join(".claude-plugin/plugin.json");
-    let manifest = match read_object(&manifest_path) {
-        Some(Ok(v)) => Some(v),
-        Some(Err(why)) => {
-            notes.push(format!(
-                "Plugin {id} doesn't load: {} is invalid ({why})",
-                display(&manifest_path)
-            ));
-            return Vec::new();
-        }
-        None => None,
-    };
+    let manifest_path = plugin.manifest_path();
 
     let mut out = Vec::new();
     read_hook_file(id, &default, display, notes, &mut out);
 
-    let declared = manifest.as_ref().and_then(|m| m.get("hooks"));
+    let declared = plugin.manifest.as_ref().and_then(|m| m.get("hooks"));
     let declared: Vec<&Value> = match declared {
         None => Vec::new(),
         Some(Value::Array(list)) => list.iter().collect(),

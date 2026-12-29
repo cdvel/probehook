@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use probehook::claude::discover::{Discovery, Options, discover};
-use probehook::model::{Handler, Hook, HookStatus, Scope};
+use probehook::model::{Component, ComponentKind, Handler, Hook, HookStatus, Scope};
 
 struct Case {
     _tmp: tempfile::TempDir,
@@ -16,6 +16,12 @@ struct Case {
 
 impl Case {
     fn load(name: &str) -> Self {
+        Self::load_in(name, "", |_| {})
+    }
+
+    /// Load a case with the session started in `subdir` of the project, after `edit` changes
+    /// the copied tree.
+    fn load_in(name: &str, subdir: &str, edit: impl Fn(&Path)) -> Self {
         let src = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures/discovery")
             .join(name);
@@ -27,9 +33,12 @@ impl Case {
         // A repository root, so local settings and trust resolve at the project.
         fs::create_dir_all(project.join(".git")).unwrap();
         fs::create_dir_all(&home).unwrap();
+        edit(&root);
+        let start = project.join(subdir);
+        fs::create_dir_all(&start).unwrap();
 
         let found = discover(&Options {
-            project: project.clone(),
+            project: start,
             home: Some(home.clone()),
             config_dir: Some(home.join(".claude")),
             managed_dir: Some(root.join("managed")),
@@ -253,4 +262,116 @@ fn untrusted_project_hooks_wait_for_trust() {
     assert_eq!(local.scope, Scope::Local);
     assert_eq!(local.status, HookStatus::AfterTrust);
     assert_eq!(local.matcher.as_deref(), Some("*"));
+}
+
+/// The skill, command or subagent a hook is limited to.
+fn limit(hook: &Hook) -> (ComponentKind, &str) {
+    let Component { kind, name } = hook.only_in.as_ref().expect("a component");
+    (*kind, name)
+}
+
+#[test]
+fn frontmatter_hooks_belong_to_their_component() {
+    let c = Case::load("frontmatter");
+    assert!(c.found.notes.iter().all(|n| !n.contains("not read yet")));
+
+    let policy = c.hook("managed-policy.sh");
+    assert_eq!(policy.scope, Scope::Managed);
+    assert_eq!(limit(policy), (ComponentKind::Skill, "policy"));
+
+    let release = c.hook("project-release.sh");
+    assert_eq!(release.scope, Scope::Project);
+    assert_eq!(release.event, "PreToolUse");
+    assert_eq!(release.matcher.as_deref(), Some("Bash"));
+    assert_eq!(limit(release), (ComponentKind::Skill, "release"));
+    assert_eq!(release.status, HookStatus::Active);
+    assert!(!release.runs_all_session(), "only while the skill runs");
+    assert!(c.env(release, "CLAUDE_PROJECT_DIR").is_some());
+
+    // Named by its path; `name` in a command's frontmatter doesn't count.
+    let command = c.hook("project-command.sh");
+    assert_eq!(limit(command), (ComponentKind::Command, "ops:shell"));
+}
+
+#[test]
+fn frontmatter_precedence_differs_for_skills_and_subagents() {
+    let c = Case::load("frontmatter");
+    let replaced = |h: &Hook| matches!(&h.status, HookStatus::Ignored(why) if why.contains("takes precedence"));
+
+    // The user skill wins, though its description isn't valid YAML.
+    assert_eq!(c.hook("user-deploy.sh").status, HookStatus::Active);
+    assert!(replaced(c.hook("project-deploy.sh")));
+    assert!(c.has_note("these fields are not read: description"));
+
+    // The project subagent wins, and its Stop hook runs on SubagentStop.
+    let agent = c.hook("project-reviewer.sh");
+    assert_eq!(limit(agent), (ComponentKind::Agent, "reviewer"));
+    assert_eq!(agent.event, "SubagentStop");
+    assert_eq!(agent.status, HookStatus::Active);
+    assert!(replaced(c.hook("user-reviewer.sh")));
+}
+
+#[test]
+fn plugin_skills_have_hooks_and_plugin_subagents_do_not() {
+    let c = Case::load("frontmatter");
+    let scan = c.hook("plugin-scan.sh");
+    assert_eq!(scan.scope, Scope::Plugin("kit@market".into()));
+    assert_eq!(limit(scan), (ComponentKind::Skill, "kit:scan"));
+    assert_eq!(scan.status, HookStatus::Active);
+    assert!(c.env(scan, "CLAUDE_PLUGIN_ROOT").is_some());
+    assert!(matches!(
+        &c.hook("plugin-helper.sh").status,
+        HookStatus::Ignored(why) if why.contains("plugin subagents ignore hooks")
+    ));
+}
+
+#[test]
+fn frontmatter_is_read_from_parent_folders_up_to_the_repository_root() {
+    let c = Case::load_in("frontmatter", "crates/core", |root| {
+        // Not part of the repository, so not read.
+        let above = root.join(".claude/skills/above");
+        fs::create_dir_all(&above).unwrap();
+        fs::copy(
+            root.join("project/.claude/skills/release/SKILL.md"),
+            above.join("SKILL.md"),
+        )
+        .unwrap();
+    });
+    let release = c.hook("project-release.sh");
+    assert_eq!(
+        c.rel(&release.source),
+        "project/.claude/skills/release/SKILL.md"
+    );
+    assert_eq!(release.status, HookStatus::Active);
+}
+
+#[test]
+fn project_subagent_hooks_need_the_folder_itself_trusted() {
+    // Outside a repository, trust in the parent covers settings and skills but not subagents.
+    let c = Case::load_in("frontmatter", "", |root| {
+        fs::remove_dir(root.join("project/.git")).unwrap();
+        let state = format!(
+            r#"{{"projects": {{"{}": {{"hasTrustDialogAccepted": true}}}}}}"#,
+            root.display()
+        );
+        fs::write(root.join("home/.claude/.claude.json"), state).unwrap();
+    });
+    assert_eq!(c.hook("project-release.sh").status, HookStatus::Active);
+    assert_eq!(c.hook("project-reviewer.sh").status, HookStatus::AfterTrust);
+}
+
+#[test]
+fn policy_flags_turn_off_frontmatter_hooks() {
+    let with_managed = |settings: &'static str| {
+        Case::load_in("frontmatter", "", move |root| {
+            fs::write(root.join("managed/managed-settings.json"), settings).unwrap();
+        })
+    };
+    let c = with_managed(r#"{"allowManagedHooksOnly": true}"#);
+    assert_eq!(c.hook("managed-policy.sh").status, HookStatus::Active);
+    for name in ["project-release.sh", "user-deploy.sh", "plugin-scan.sh"] {
+        assert!(!c.hook(name).status.runs(), "{name}");
+    }
+    let c = with_managed(r#"{"disableAllHooks": true}"#);
+    assert!(c.hooks().iter().all(|h| !h.status.runs()));
 }

@@ -139,6 +139,7 @@ mod tests {
             timeout: None,
             on_failure_block: false,
             scope: Scope::Cli,
+            only_in: None,
             source: PathBuf::new(),
             status: HookStatus::Active,
             env: Vec::new(),
