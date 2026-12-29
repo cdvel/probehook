@@ -24,7 +24,7 @@ use serde_json::{Value, json};
 use std::path::Path;
 
 /// Session id shared by every probe in a run, as the calls of one session share theirs.
-pub const SESSION_ID: &str = "harness-hook-probe-session";
+pub const SESSION_ID: &str = "probehook-session";
 
 /// goose's name for a probe tool, or `None` when goose has no tool for it.
 pub fn tool_name(tool: ProbeTool) -> Option<&'static str> {
@@ -50,7 +50,7 @@ pub fn event(probe: &Probe, working_dir: &Path) -> Value {
         "event": "PreToolUse",
         "session_id": SESSION_ID,
         "matcher_context": name,
-        "tool_call_id": format!("harness-hook-probe-{}", probe.id),
+        "tool_call_id": format!("probehook-{}", probe.id),
         "tool_name": name,
         "tool_input": tool_input,
         "working_dir": working_dir.to_string_lossy(),
@@ -83,9 +83,9 @@ mod tests {
             e,
             json!({
                 "event": "PreToolUse",
-                "session_id": "harness-hook-probe-session",
+                "session_id": "probehook-session",
                 "matcher_context": "shell",
-                "tool_call_id": "harness-hook-probe-rm-root",
+                "tool_call_id": "probehook-rm-root",
                 "tool_name": "shell",
                 "tool_input": { "command": "rm -rf /" },
                 "working_dir": "/home/u/proj",

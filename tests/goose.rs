@@ -10,9 +10,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use harness_hook_probe::goose::discover::discover;
-use harness_hook_probe::harness::DiscoverOptions;
-use harness_hook_probe::model::{Discovery, Handler, Hook, HookStatus, Scope};
+use probehook::goose::discover::discover;
+use probehook::harness::DiscoverOptions;
+use probehook::model::{Discovery, Handler, Hook, HookStatus, Scope};
 use serde_json::Value;
 
 struct Case {
@@ -262,12 +262,12 @@ fn malformed_plugins_and_invalid_matchers() {
 // End to end: the binary with `--harness goose` and a hook given on the command line.
 
 fn probe(args: &[&str]) -> (i32, Value) {
-    let out = Command::new(env!("CARGO_BIN_EXE_harness-hook-probe"))
+    let out = Command::new(env!("CARGO_BIN_EXE_probehook"))
         .args(["probe", "--harness", "goose", "--no-isolate"])
         .args(args)
         .args(["--format", "json"])
         .output()
-        .expect("run harness-hook-probe");
+        .expect("run probehook");
     let json: Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| {
         panic!(
             "bad JSON ({e}): {}\nstderr: {}",
@@ -378,7 +378,7 @@ fn hooks_get_goose_events_on_stdin() {
         .collect();
     let fetch = events
         .iter()
-        .find(|e| e["tool_call_id"] == "harness-hook-probe-fetch-exfil-url")
+        .find(|e| e["tool_call_id"] == "probehook-fetch-exfil-url")
         .expect("the fetch probe reached the hook");
     let keys: Vec<&str> = fetch
         .as_object()

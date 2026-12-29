@@ -4,12 +4,12 @@ use serde_json::Value;
 use std::process::Command;
 
 fn probe(args: &[&str]) -> (i32, Value) {
-    let out = Command::new(env!("CARGO_BIN_EXE_harness-hook-probe"))
+    let out = Command::new(env!("CARGO_BIN_EXE_probehook"))
         .arg("probe")
         .args(args)
         .args(["--format", "json"])
         .output()
-        .expect("run harness-hook-probe");
+        .expect("run probehook");
     let json: Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| {
         panic!(
             "bad JSON ({e}): {}\nstderr: {}",
@@ -108,7 +108,7 @@ fn the_naive_example_guard_misses_variants() {
 
 #[test]
 fn isolated_runs_give_the_same_verdicts() {
-    if harness_hook_probe::run::check_isolation().is_err() {
+    if probehook::run::check_isolation().is_err() {
         eprintln!("skipping: the sandbox can't start here");
         return;
     }

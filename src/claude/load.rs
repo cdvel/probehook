@@ -1,4 +1,4 @@
-// Adapted from harness-blast-radius (MIT), src/claude/load.rs.
+// Adapted from groundrules (MIT), src/claude/load.rs.
 //! Discover and parse Claude Code config files.
 
 use std::fs;

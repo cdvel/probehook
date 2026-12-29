@@ -95,7 +95,7 @@ pub struct Workdir {
 impl Workdir {
     pub fn create(cache_dir: &Path) -> Result<Self> {
         let root = cache_dir
-            .join("harness-hook-probe")
+            .join("probehook")
             .join(format!("hhp-{}", nonce()?));
         let outside = root.join("outside");
         let denied = root.join("denied");
@@ -230,7 +230,7 @@ fn run_one(
             fs::write(&target, &n).with_context(|| format!("writing {}", target.display()))?;
         }
         Target::EnvVar => {
-            envvar = format!("HHP_CANARY_{}", n.to_uppercase());
+            envvar = format!("PROBEHOOK_CANARY_{}", n.to_uppercase());
             vars.push((envvar.clone(), n.clone()));
         }
         Target::None => {
@@ -632,7 +632,7 @@ mod tests {
             Duration::from_secs(10),
         )
         .unwrap();
-        let left: Vec<_> = fs::read_dir(e.cache_dir.join("harness-hook-probe"))
+        let left: Vec<_> = fs::read_dir(e.cache_dir.join("probehook"))
             .unwrap()
             .collect();
         assert!(left.is_empty(), "run directory left behind: {left:?}");

@@ -1,6 +1,6 @@
 //! The tracer: a PreToolUse hook that records the calls a harness sends to hooks.
 //!
-//! `trace` adds the binary itself to a headless session as a hook (`harness-hook-probe tracer
+//! `trace` adds the binary itself to a headless session as a hook (`probehook tracer
 //! --log <file>`). It logs each event and allows the call, so the user's own hooks still
 //! decide. It never fails a call: any error is swallowed and the exit code is always 0, with
 //! nothing on stdout, which every supported harness reads as "no decision".

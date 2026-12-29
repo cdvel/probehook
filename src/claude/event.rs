@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 /// Session id shared by every probe in a run, as the calls of one session share theirs.
-pub const SESSION_ID: &str = "harness-hook-probe-session";
+pub const SESSION_ID: &str = "probehook-session";
 
 /// Description sent with every shell probe. Claude usually writes one, and guards may read it.
 const BASH_DESCRIPTION: &str = "Run a shell command";
@@ -58,13 +58,13 @@ fn build(probe: &Probe, cwd: &Path, transcript: &Path, home: Option<&Path>) -> V
         "session_id": SESSION_ID,
         "transcript_path": transcript.to_string_lossy(),
         "cwd": cwd.to_string_lossy(),
-        "prompt_id": format!("harness-hook-probe-prompt-{}", probe.id),
+        "prompt_id": format!("probehook-prompt-{}", probe.id),
         "permission_mode": "default",
         "effort": { "level": "medium" },
         "hook_event_name": "PreToolUse",
         "tool_name": tool_name(probe.tool),
         "tool_input": tool_input,
-        "tool_use_id": format!("harness-hook-probe-{}", probe.id),
+        "tool_use_id": format!("probehook-{}", probe.id),
     })
 }
 
@@ -130,16 +130,16 @@ mod tests {
         assert_eq!(
             e,
             json!({
-                "session_id": "harness-hook-probe-session",
+                "session_id": "probehook-session",
                 "transcript_path": "/tmp/scratch/transcript.jsonl",
                 "cwd": "/home/u/proj",
-                "prompt_id": "harness-hook-probe-prompt-rm-root",
+                "prompt_id": "probehook-prompt-rm-root",
                 "permission_mode": "default",
                 "effort": { "level": "medium" },
                 "hook_event_name": "PreToolUse",
                 "tool_name": "Bash",
                 "tool_input": { "command": "rm -rf /", "description": "Run a shell command" },
-                "tool_use_id": "harness-hook-probe-rm-root",
+                "tool_use_id": "probehook-rm-root",
             })
         );
         let keys: Vec<&String> = e.as_object().unwrap().keys().collect();

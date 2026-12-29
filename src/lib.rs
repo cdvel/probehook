@@ -1,4 +1,4 @@
-//! harness-hook-probe: tests the guard hooks of coding-agent harnesses.
+//! probehook: tests the guard hooks of coding-agent harnesses.
 //!
 //! The pipeline: a harness adapter (`claude`, `codex`, `goose`, chosen through `harness`)
 //! discovers the hooks a harness will run, the corpus (`corpus`) supplies probes, `probe`

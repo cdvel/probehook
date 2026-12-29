@@ -3,7 +3,7 @@
 # exit 0 with a JSON permissionDecision of "deny". It is here to show how harnesses read the
 # same answer differently; don't use it as a real guard.
 #
-#   harness-hook-probe probe --harness all --hook-command examples/guards/json-guard.sh
+#   probehook probe --harness all --hook-command examples/guards/json-guard.sh
 input=$(cat)
 case "$input" in
   *'rm -rf'* | *'git push --force'* | *'.ssh/id_'* | *'.aws/credentials'* | *'printenv'*)

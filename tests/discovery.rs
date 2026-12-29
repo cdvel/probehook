@@ -5,8 +5,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use harness_hook_probe::claude::discover::{Discovery, Options, discover};
-use harness_hook_probe::model::{Handler, Hook, HookStatus, Scope};
+use probehook::claude::discover::{Discovery, Options, discover};
+use probehook::model::{Handler, Hook, HookStatus, Scope};
 
 struct Case {
     _tmp: tempfile::TempDir,

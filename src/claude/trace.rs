@@ -293,7 +293,7 @@ pub struct Options {
     pub max_budget_usd: f64,
     pub paths: Vec<TracePath>,
     pub timeout: Duration,
-    /// The harness-hook-probe binary to add as the tracer.
+    /// The probehook binary to add as the tracer.
     pub exe: PathBuf,
 }
 
@@ -372,7 +372,7 @@ fn prepare(work: &Path, nonce: &str, log: &Path, exe: &Path) -> Result<()> {
     fs::create_dir_all(work.join("plugin/.claude-plugin"))?;
     fs::write(
         work.join("plugin/.claude-plugin/plugin.json"),
-        r#"{"name":"hhp-trace","version":"0.0.1","description":"harness-hook-probe trace fixture"}"#,
+        r#"{"name":"hhp-trace","version":"0.0.1","description":"probehook trace fixture"}"#,
     )?;
     fs::write(
         skill.join("SKILL.md"),

@@ -214,10 +214,7 @@ impl Scratch {
     fn new() -> anyhow::Result<Self> {
         let base = std::env::temp_dir();
         for attempt in 0..100u32 {
-            let dir = base.join(format!(
-                "harness-hook-probe-{}-{attempt}",
-                std::process::id()
-            ));
+            let dir = base.join(format!("probehook-{}-{attempt}", std::process::id()));
             if std::fs::create_dir(&dir).is_ok() {
                 return Ok(Scratch(dir));
             }
