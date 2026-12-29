@@ -6,7 +6,7 @@
 //!     cargo run --example dump_probes
 
 fn main() -> anyhow::Result<()> {
-    for probe in harness_hook_probe::corpus::builtin()? {
+    for probe in probehook::corpus::builtin()? {
         println!("{}", serde_json::to_string(&probe)?);
     }
     Ok(())

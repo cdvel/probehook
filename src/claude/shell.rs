@@ -1,4 +1,4 @@
-// Adapted from harness-blast-radius (MIT), src/claude/shell.rs.
+// Adapted from groundrules (MIT), src/claude/shell.rs.
 //! Shell command splitting for Bash `if` rules, the way Claude Code matches them.
 //!
 //! A command line is split at `&&`, `||`, `;`, `|`, `|&`, `&` and newlines outside quotes,

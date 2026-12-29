@@ -1,17 +1,17 @@
 [package]
-name = "harness-hook-probe"
+name = "probehook"
 version = "0.2.0"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT"
 description = "Tests the guard hooks in coding agents and reports which dangerous commands get through"
-repository = "https://github.com/cdvel/harness-hook-probe"
+repository = "https://github.com/cdvel/probehook"
 readme = "README.md"
 keywords = ["claude-code", "hooks", "security", "agents", "guard"]
 categories = ["command-line-utilities", "development-tools"]
 
 [[bin]]
-name = "harness-hook-probe"
+name = "probehook"
 path = "src/main.rs"
 
 [dependencies]

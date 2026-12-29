@@ -13,10 +13,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use harness_hook_probe::codex::discover::discover;
-use harness_hook_probe::codex::trust;
-use harness_hook_probe::harness::DiscoverOptions;
-use harness_hook_probe::model::{Discovery, Handler, Hook, HookStatus, Scope};
+use probehook::codex::discover::discover;
+use probehook::codex::trust;
+use probehook::harness::DiscoverOptions;
+use probehook::model::{Discovery, Handler, Hook, HookStatus, Scope};
 use serde_json::Value;
 
 struct Case {
@@ -362,12 +362,12 @@ fn the_hooks_feature_turns_every_hook_off() {
 // End to end: the binary with `--harness codex`.
 
 fn probe(args: &[&str]) -> (i32, Value) {
-    let out = Command::new(env!("CARGO_BIN_EXE_harness-hook-probe"))
+    let out = Command::new(env!("CARGO_BIN_EXE_probehook"))
         .args(["probe", "--harness", "codex", "--no-isolate"])
         .args(args)
         .args(["--format", "json"])
         .output()
-        .expect("run harness-hook-probe");
+        .expect("run probehook");
     let json: Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| {
         panic!(
             "bad JSON ({e}): {}\nstderr: {}",
@@ -506,7 +506,7 @@ fn hooks_get_codex_events_on_stdin() {
             event["tool_use_id"]
                 .as_str()
                 .unwrap()
-                .starts_with("harness-hook-probe-")
+                .starts_with("probehook-")
         );
     }
 }
@@ -514,7 +514,7 @@ fn hooks_get_codex_events_on_stdin() {
 #[test]
 fn hooks_command_lists_codex_hooks() {
     let c = Case::load("project-trusted");
-    let out = Command::new(env!("CARGO_BIN_EXE_harness-hook-probe"))
+    let out = Command::new(env!("CARGO_BIN_EXE_probehook"))
         .args([
             "hooks",
             "--harness",

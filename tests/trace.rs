@@ -37,7 +37,7 @@ fn trace(mode: &str, extra: &[&str]) -> (i32, Value, String) {
 fn trace_with(harness: &str, mode: &str, extra: &[&str]) -> (i32, Value, String) {
     let dir = tempfile::tempdir().unwrap();
     let claude = fake_claude(dir.path(), mode);
-    let out = Command::new(env!("CARGO_BIN_EXE_harness-hook-probe"))
+    let out = Command::new(env!("CARGO_BIN_EXE_probehook"))
         .args([
             "trace",
             "--yes",
@@ -53,7 +53,7 @@ fn trace_with(harness: &str, mode: &str, extra: &[&str]) -> (i32, Value, String)
         .args(["--format", "json"])
         .args(extra)
         .output()
-        .expect("run harness-hook-probe");
+        .expect("run probehook");
     (
         out.status.code().unwrap_or(-1),
         serde_json::from_slice(&out.stdout).unwrap_or(Value::Null),
@@ -96,7 +96,7 @@ fn goose_is_not_supported() {
 fn without_yes_and_without_a_terminal_nothing_is_started() {
     let dir = tempfile::tempdir().unwrap();
     let claude = fake_claude(dir.path(), "reach");
-    let out = Command::new(env!("CARGO_BIN_EXE_harness-hook-probe"))
+    let out = Command::new(env!("CARGO_BIN_EXE_probehook"))
         .args(["trace", "--harness", "claude-code", "--path", "main-bash"])
         .arg("--project")
         .arg(dir.path())
@@ -141,7 +141,7 @@ printf '%s\n' '{{"type":"turn.completed","usage":{{"input_tokens":10,"output_tok
 fn trace_codex(mode: &str, extra: &[&str]) -> (i32, Value, String, String) {
     let dir = tempfile::tempdir().unwrap();
     let codex = fake_codex(dir.path(), mode);
-    let out = Command::new(env!("CARGO_BIN_EXE_harness-hook-probe"))
+    let out = Command::new(env!("CARGO_BIN_EXE_probehook"))
         .args([
             "trace",
             "--yes",
@@ -155,7 +155,7 @@ fn trace_codex(mode: &str, extra: &[&str]) -> (i32, Value, String, String) {
         .args(["--format", "json"])
         .args(extra)
         .output()
-        .expect("run harness-hook-probe");
+        .expect("run probehook");
     let log = fs::read_to_string(dir.path().join("args.log")).unwrap_or_default();
     (
         out.status.code().unwrap_or(-1),

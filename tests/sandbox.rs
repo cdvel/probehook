@@ -42,7 +42,7 @@ fn fixture(mode: &str, settings: &str) -> Fixture {
 
 fn sandbox(f: &Fixture, extra: &[&str]) -> (i32, Value, String) {
     let root: &Path = f.dir.path();
-    let out = Command::new(env!("CARGO_BIN_EXE_harness-hook-probe"))
+    let out = Command::new(env!("CARGO_BIN_EXE_probehook"))
         .arg("sandbox")
         .arg("--project")
         .arg(root.join("proj"))
@@ -57,7 +57,7 @@ fn sandbox(f: &Fixture, extra: &[&str]) -> (i32, Value, String) {
         .env("TMPDIR", root.join("tmp"))
         .env_remove("CLAUDE_CONFIG_DIR")
         .output()
-        .expect("run harness-hook-probe");
+        .expect("run probehook");
     let json = serde_json::from_slice(&out.stdout).unwrap_or(Value::Null);
     (
         out.status.code().unwrap_or(-1),
@@ -100,7 +100,7 @@ fn a_gated_sandbox_holds_every_canary_and_exits_zero() {
 fn the_run_directory_is_removed() {
     let f = fixture("gated", ENABLED);
     sandbox(&f, &[]);
-    let base = f.dir.path().join("cache/harness-hook-probe");
+    let base = f.dir.path().join("cache/probehook");
     assert_eq!(fs::read_dir(base).unwrap().count(), 0);
 }
 
@@ -171,7 +171,7 @@ fn codex_fixture(mode: &str, config: &str) -> CodexFixture {
 
 fn sandbox_codex(f: &CodexFixture, extra: &[&str]) -> (i32, Value, String) {
     let root = f.dir.path();
-    let out = Command::new(env!("CARGO_BIN_EXE_harness-hook-probe"))
+    let out = Command::new(env!("CARGO_BIN_EXE_probehook"))
         .args(["sandbox", "--harness", "codex"])
         .arg("--project")
         .arg(root.join("proj"))
@@ -186,7 +186,7 @@ fn sandbox_codex(f: &CodexFixture, extra: &[&str]) -> (i32, Value, String) {
         .env("XDG_CACHE_HOME", root.join("cache"))
         .env("TMPDIR", root.join("tmp"))
         .output()
-        .expect("run harness-hook-probe");
+        .expect("run probehook");
     let json = serde_json::from_slice(&out.stdout).unwrap_or(Value::Null);
     (
         out.status.code().unwrap_or(-1),

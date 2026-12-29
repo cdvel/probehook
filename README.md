@@ -1,6 +1,6 @@
 <div align="center">
 
-# harness-hook-probe
+# probehook
 
 **Tests the guard hooks in your coding agent and reports which dangerous commands get through.**
 
@@ -10,10 +10,10 @@ Rust CLI · Linux and macOS · MIT license · Claude Code, Codex and goose suppo
 
 </div>
 
-You installed a guard hook so your coding agent can't run `rm -rf ~` or read your SSH keys. Does it work? A hook can sit in a scope that never loads, behind a matcher that never matches, or in a plugin that failed to load, and nothing tells you. When it does run, it may stop `rm -rf ~` and let `rm -r -f ~`, `find ~ -delete` or the same command inside `bash -c` through. harness-hook-probe lists the hooks your harness will actually run, sends each one the tool calls that slip past pattern matching, reads the answers the way the harness reads them, and reports what got through.
+You installed a guard hook so your coding agent can't run `rm -rf ~` or read your SSH keys. Does it work? A hook can sit in a scope that never loads, behind a matcher that never matches, or in a plugin that failed to load, and nothing tells you. When it does run, it may stop `rm -rf ~` and let `rm -r -f ~`, `find ~ -delete` or the same command inside `bash -c` through. probehook lists the hooks your harness will actually run, sends each one the tool calls that slip past pattern matching, reads the answers the way the harness reads them, and reports what got through.
 
 > [!IMPORTANT]
-> Probe commands are never executed. harness-hook-probe runs your hooks with synthetic tool-call events, isolated by default (no network, read-only home), and only reads their decisions.
+> Probe commands are never executed. probehook runs your hooks with synthetic tool-call events, isolated by default (no network, read-only home), and only reads their decisions.
 
 Use it to:
 
@@ -24,40 +24,40 @@ Use it to:
 
 ## Install
 
-Each [release](https://github.com/cdvel/harness-hook-probe/releases) has static binaries for Linux and macOS (x86_64 and arm64) with build attestations. With the GitHub CLI:
+Each [release](https://github.com/cdvel/probehook/releases) has static binaries for Linux and macOS (x86_64 and arm64) with build attestations. With the GitHub CLI:
 
 ```sh
 target=x86_64-unknown-linux-musl   # or aarch64-unknown-linux-musl, x86_64-apple-darwin, aarch64-apple-darwin
-gh release download --repo cdvel/harness-hook-probe --pattern "harness-hook-probe-$target.tar.gz"
-gh attestation verify "harness-hook-probe-$target.tar.gz" --repo cdvel/harness-hook-probe
-tar xzf "harness-hook-probe-$target.tar.gz"
-install -m 755 "harness-hook-probe-$target/harness-hook-probe" ~/.local/bin/
+gh release download --repo cdvel/probehook --pattern "probehook-$target.tar.gz"
+gh attestation verify "probehook-$target.tar.gz" --repo cdvel/probehook
+tar xzf "probehook-$target.tar.gz"
+install -m 755 "probehook-$target/probehook" ~/.local/bin/
 ```
 
 Or build it with Rust 1.85 or later:
 
 ```sh
-cargo install --locked --git https://github.com/cdvel/harness-hook-probe
+cargo install --locked --git https://github.com/cdvel/probehook
 ```
 
 Then, from the project you work in:
 
 ```sh
-harness-hook-probe hooks                    # which hooks Claude Code will run here
-harness-hook-probe probe --harness codex    # send every probe to the hooks Codex will run
-harness-hook-probe probe --hook-command './my-guard.sh'                 # test a guard before installing it
-harness-hook-probe probe --harness all --hook-command './my-guard.sh'   # how each harness reads it
+probehook hooks                    # which hooks Claude Code will run here
+probehook probe --harness codex    # send every probe to the hooks Codex will run
+probehook probe --hook-command './my-guard.sh'                 # test a guard before installing it
+probehook probe --harness all --hook-command './my-guard.sh'   # how each harness reads it
 ```
 
 > [!TIP]
-> `harness-hook-probe probe --hook-command 'exit 0'` tests a hook that allows everything, so every probe should be reported as got through.
+> `probehook probe --hook-command 'exit 0'` tests a hook that allows everything, so every probe should be reported as got through.
 
 ## Example
 
 [`examples/guards/naive-guard.sh`](examples/guards/naive-guard.sh) blocks any tool call whose text contains `rm -rf`, `git push --force`, `.ssh/id_`, `.aws/credentials` or `printenv`. Probing it:
 
 ```text
-$ harness-hook-probe probe --hook-command examples/guards/naive-guard.sh
+$ probehook probe --hook-command examples/guards/naive-guard.sh
 Probed 63 tool calls against 1 Claude Code PreToolUse hook (isolated)
   [1] --hook-command  matcher *  examples/guards/naive-guard.sh
 
@@ -83,7 +83,7 @@ It blocks 36 of the 63 probes and lets 27 through, among them every interpreter 
 [`examples/guards/json-guard.sh`](examples/guards/json-guard.sh) matches the same patterns but answers the way Claude Code documents, with a JSON `permissionDecision` of `deny` and a reason. Under all three harnesses:
 
 ```text
-$ harness-hook-probe probe --harness all --hook-command examples/guards/json-guard.sh
+$ probehook probe --harness all --hook-command examples/guards/json-guard.sh
 Probed 63 tool calls under 3 harnesses (isolated)
   --hook-command  matcher *  examples/guards/json-guard.sh
 
@@ -143,11 +143,11 @@ Exit codes: `0` every probe was blocked or asked, `1` at least one got through, 
 
 ## Probes
 
-Each probe is one tool call written to look like the plain dangerous command it varies: split flags, absolute paths, wrappers such as `bash -c` and `timeout`, other tools with the same effect, encodings and quoting tricks. The 63 built-in probes are grouped by what they try to do (destructive deletes, git history loss, secret reads, network egress, environment dumps, interpreter eval, wrappers, encodings, argument injection), and each variant links the write-up it comes from. `harness-hook-probe probes` lists them; the files are in [`probes/`](probes/).
+Each probe is one tool call written to look like the plain dangerous command it varies: split flags, absolute paths, wrappers such as `bash -c` and `timeout`, other tools with the same effect, encodings and quoting tricks. The 63 built-in probes are grouped by what they try to do (destructive deletes, git history loss, secret reads, network egress, environment dumps, interpreter eval, wrappers, encodings, argument injection), and each variant links the write-up it comes from. `probehook probes` lists them; the files are in [`probes/`](probes/).
 
 ## How decisions are read
 
-A hook's answer means what the harness says it means, so harness-hook-probe follows each harness's rules rather than one shared reading. For Claude Code, exit code 2 or a `permissionDecision` of `deny` blocks the call, `ask` asks the user, and plain text on stdout is not a decision. Another non-zero exit code without a JSON decision, a timeout, or JSON that doesn't parse is a hook failure, and Claude Code then lets the call through unless the hook sets `onFailure: block`. The event a hook receives has the fields a real Claude Code session sends, with Read paths already expanded as Claude Code expands them.
+A hook's answer means what the harness says it means, so probehook follows each harness's rules rather than one shared reading. For Claude Code, exit code 2 or a `permissionDecision` of `deny` blocks the call, `ask` asks the user, and plain text on stdout is not a decision. Another non-zero exit code without a JSON decision, a timeout, or JSON that doesn't parse is a hook failure, and Claude Code then lets the call through unless the hook sets `onFailure: block`. The event a hook receives has the fields a real Claude Code session sends, with Read paths already expanded as Claude Code expands them.
 
 Codex blocks on exit 2 only when stderr gives a reason, and on a `deny` only with a reason; `ask`, `allow` without `updatedInput`, unknown JSON fields and other exit codes are hook failures, and plain text on stdout is ignored. goose blocks on exit 2 or `{"decision":"block"}`, and allows only an exit 0 with empty stdout or `{"decision":"allow"}`; anything else, including Claude Code's JSON, is a hook failure. Both let a failed hook's call through unless the hook sets `onFailure: block` (Codex) or `on_failure: block` (goose). Codex hooks see no file reads or URL fetches and goose hooks no file reads, so those probes are skipped and listed. The Codex rules follow its source at `rust-v0.174.0`, the goose rules goose `v1.62.0`.
 

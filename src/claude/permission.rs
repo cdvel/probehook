@@ -1,4 +1,4 @@
-// Adapted from harness-blast-radius (MIT), src/claude/permission.rs.
+// Adapted from groundrules (MIT), src/claude/permission.rs.
 //! Claude Code permission rules, as used by a hook's `if` field.
 //!
 //! A rule is `Tool` or `Tool(specifier)`. The `if` field holds exactly one rule and the hook

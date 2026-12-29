@@ -1,4 +1,4 @@
-//! The harnesses harness-hook-probe tests. Each one has an adapter module that finds the
+//! The harnesses probehook tests. Each one has an adapter module that finds the
 //! hooks it will run, builds the event it sends a hook, decides which hooks fire for a tool
 //! call, and reads a hook's answer by that harness's own rules: the same hook output can
 //! block in one harness and let the call through in another.

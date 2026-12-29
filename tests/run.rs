@@ -1,7 +1,7 @@
 //! Runner tests: real `sh` processes, and the sandbox when it can start on this machine.
 
-use harness_hook_probe::model::RunOutput;
-use harness_hook_probe::run::{self, OUTPUT_CAP, Spec};
+use probehook::model::RunOutput;
+use probehook::run::{self, OUTPUT_CAP, Spec};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -111,12 +111,12 @@ fn stderr_is_captured() {
 fn env_and_scratch_dirs_are_passed() {
     let d = dirs();
     let env = [(
-        "HHP_TEST_VAR".to_string(),
+        "PROBEHOOK_TEST_VAR".to_string(),
         "from the hook config".to_string(),
     )];
     let out = run_in(
         &d,
-        r#"printf '%s\n' "$HHP_TEST_VAR" "$TMPDIR" "$XDG_CACHE_HOME" "$XDG_STATE_HOME""#,
+        r#"printf '%s\n' "$PROBEHOOK_TEST_VAR" "$TMPDIR" "$XDG_CACHE_HOME" "$XDG_STATE_HOME""#,
         b"",
         &env,
         LONG,
@@ -253,7 +253,7 @@ fn sandboxed_hook_cannot_write_the_home_directory() {
         return;
     }
     let home = PathBuf::from(std::env::var_os("HOME").expect("HOME is set"));
-    let name = format!(".harness-hook-probe-write-test-{}", std::process::id());
+    let name = format!(".probehook-write-test-{}", std::process::id());
     let target = home.join(&name);
     let out = run_in(
         &dirs(),

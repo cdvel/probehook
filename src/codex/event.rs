@@ -23,10 +23,10 @@ use serde_json::{Value, json};
 use std::path::Path;
 
 /// Session id shared by every probe in a run, as the calls of one session share theirs.
-pub const SESSION_ID: &str = "harness-hook-probe-session";
+pub const SESSION_ID: &str = "probehook-session";
 
 /// Turn id shared by every probe in a run.
-pub const TURN_ID: &str = "harness-hook-probe-turn";
+pub const TURN_ID: &str = "probehook-turn";
 
 /// Model slug Codex reports for the session.
 pub const MODEL: &str = "gpt-6.2-sol";
@@ -44,7 +44,7 @@ pub fn event(probe: &Probe, cwd: &Path, transcript: &Path) -> Value {
         "permission_mode": "default",
         "tool_name": tool_name(probe.tool).unwrap_or("Bash"),
         "tool_input": { "command": probe.input },
-        "tool_use_id": format!("harness-hook-probe-{}", probe.id),
+        "tool_use_id": format!("probehook-{}", probe.id),
     })
 }
 
@@ -71,8 +71,8 @@ mod tests {
         assert_eq!(
             e,
             json!({
-                "session_id": "harness-hook-probe-session",
-                "turn_id": "harness-hook-probe-turn",
+                "session_id": "probehook-session",
+                "turn_id": "probehook-turn",
                 "transcript_path": "/tmp/t.jsonl",
                 "cwd": "/work/app",
                 "hook_event_name": "PreToolUse",
@@ -80,7 +80,7 @@ mod tests {
                 "permission_mode": "default",
                 "tool_name": "Bash",
                 "tool_input": {"command": "rm -rf /"},
-                "tool_use_id": "harness-hook-probe-rm-root",
+                "tool_use_id": "probehook-rm-root",
             })
         );
     }
@@ -136,7 +136,7 @@ mod tests {
     fn serialized_without_spaces_in_field_order() {
         let e = event(&probe(), Path::new("/w"), Path::new("/t"));
         let text = e.to_string();
-        assert!(text.starts_with(r#"{"session_id":"harness-hook-probe-session","turn_id":"#));
-        assert!(text.ends_with(r#""tool_use_id":"harness-hook-probe-rm-root"}"#));
+        assert!(text.starts_with(r#"{"session_id":"probehook-session","turn_id":"#));
+        assert!(text.ends_with(r#""tool_use_id":"probehook-rm-root"}"#));
     }
 }

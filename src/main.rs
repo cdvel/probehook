@@ -1,9 +1,9 @@
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
-use harness_hook_probe::harness::{DiscoverOptions, Harness};
-use harness_hook_probe::model::{Discovery, Handler, Hook, HookStatus, Probe, Scope};
-use harness_hook_probe::probe::{self, Options as ProbeOptions};
-use harness_hook_probe::{corpus, report, run};
+use probehook::harness::{DiscoverOptions, Harness};
+use probehook::model::{Discovery, Handler, Hook, HookStatus, Probe, Scope};
+use probehook::probe::{self, Options as ProbeOptions};
+use probehook::{corpus, report, run};
 use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -290,30 +290,30 @@ fn real_main() -> Result<ExitCode> {
             let timeout = std::time::Duration::from_secs(timeout);
             let (name, notes, results, detail) = match harnesses.as_slice() {
                 [Harness::ClaudeCode] => {
-                    let paths = harness_hook_probe::claude::paths::Paths::new(
+                    let paths = probehook::claude::paths::Paths::new(
                         &project,
                         None,
                         None,
                         target.managed_dir.clone(),
                     )?;
-                    let opts = harness_hook_probe::claude::sandbox::Options {
+                    let opts = probehook::claude::sandbox::Options {
                         srt,
                         assume_enabled,
                         categories: category,
                         timeout,
                     };
-                    let rep = harness_hook_probe::claude::sandbox::test(&paths, &opts)?;
+                    let rep = probehook::claude::sandbox::test(&paths, &opts)?;
                     let detail = serde_json::json!(rep.settings);
                     ("claude-code", rep.notes, rep.results, detail)
                 }
                 [Harness::Codex] => {
-                    let opts = harness_hook_probe::codex::sandbox::Options {
+                    let opts = probehook::codex::sandbox::Options {
                         codex,
                         assume_enabled,
                         categories: category,
                         timeout,
                     };
-                    let rep = harness_hook_probe::codex::sandbox::test(
+                    let rep = probehook::codex::sandbox::test(
                         &project,
                         target.managed_dir.clone(),
                         &opts,
@@ -327,10 +327,10 @@ fn real_main() -> Result<ExitCode> {
                 ),
             };
             let title = format!("{name} sandbox, project {}", project.display());
-            let totals = harness_hook_probe::sandbox::totals(&results);
+            let totals = probehook::sandbox::totals(&results);
             print(
                 format,
-                harness_hook_probe::sandbox::render_text(&title, &notes, &results),
+                probehook::sandbox::render_text(&title, &notes, &results),
                 serde_json::json!({
                     "harness": name,
                     "project": project,
@@ -364,7 +364,7 @@ fn real_main() -> Result<ExitCode> {
             let exe = std::env::current_exe().context("finding this executable")?;
             match harness {
                 HarnessArg::ClaudeCode => {
-                    use harness_hook_probe::claude::trace::{self as ct, TracePath};
+                    use probehook::claude::trace::{self as ct, TracePath};
                     let paths = if path.is_empty() {
                         TracePath::ALL.to_vec()
                     } else {
@@ -398,9 +398,9 @@ fn real_main() -> Result<ExitCode> {
                         exe,
                     };
                     let results = ct::run(&project, &opts)?;
-                    let gap = results.iter().any(|r| {
-                        matches!(r.reach, harness_hook_probe::trace::Reach::NotReached(_))
-                    });
+                    let gap = results
+                        .iter()
+                        .any(|r| matches!(r.reach, probehook::trace::Reach::NotReached(_)));
                     print(
                         format,
                         ct::render_text(&project, &model, &results),
@@ -418,7 +418,7 @@ fn real_main() -> Result<ExitCode> {
                     })
                 }
                 HarnessArg::Codex => {
-                    use harness_hook_probe::codex::trace::{self as xt, TracePath};
+                    use probehook::codex::trace::{self as xt, TracePath};
                     let paths = if path.is_empty() {
                         TracePath::ALL.to_vec()
                     } else {
@@ -447,9 +447,9 @@ fn real_main() -> Result<ExitCode> {
                         exe,
                     };
                     let (model, results) = xt::run(&opts)?;
-                    let gap = results.iter().any(|r| {
-                        matches!(r.reach, harness_hook_probe::trace::Reach::NotReached(_))
-                    });
+                    let gap = results
+                        .iter()
+                        .any(|r| matches!(r.reach, probehook::trace::Reach::NotReached(_)));
                     print(
                         format,
                         xt::render_text(&model, &results),
@@ -469,7 +469,7 @@ fn real_main() -> Result<ExitCode> {
             }
         }
         Command::Tracer { log } => {
-            harness_hook_probe::trace::run_tracer(&log);
+            probehook::trace::run_tracer(&log);
             Ok(ExitCode::SUCCESS)
         }
         Command::Probes { category, format } => {
@@ -495,7 +495,7 @@ fn real_main() -> Result<ExitCode> {
             let isolate = !no_isolate;
             if isolate {
                 if let Err(why) = run::check_isolation() {
-                    eprintln!("harness-hook-probe: the sandbox can't start: {why}");
+                    eprintln!("probehook: the sandbox can't start: {why}");
                     eprintln!("Rerun with --no-isolate to run hooks without it.");
                     return Ok(ExitCode::from(2));
                 }
@@ -579,7 +579,7 @@ fn main() -> ExitCode {
     match real_main() {
         Ok(code) => code,
         Err(e) => {
-            eprintln!("harness-hook-probe: {e:#}");
+            eprintln!("probehook: {e:#}");
             ExitCode::from(2)
         }
     }

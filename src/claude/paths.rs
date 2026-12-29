@@ -1,4 +1,4 @@
-// Adapted from harness-blast-radius (MIT), src/claude/paths.rs.
+// Adapted from groundrules (MIT), src/claude/paths.rs.
 //! Where Claude Code keeps its configuration.
 
 use std::path::{Path, PathBuf};

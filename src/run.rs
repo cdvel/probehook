@@ -435,7 +435,7 @@ fn sandbox_command(spec: &Spec, scratch: &Path, marker: &Path) -> Result<Command
         .map_err(|e| plain(format!("working directory {}: {e}", spec.cwd.display())))?;
     let mut cmd = Command::new(bwrap);
     cmd.args(bwrap_args(scratch, &cwd))
-        .args(["sh", "-c", WRAPPER, "harness-hook-probe"])
+        .args(["sh", "-c", WRAPPER, "probehook"])
         .arg(marker)
         .arg(spec.command);
     Ok(cmd)
@@ -611,7 +611,7 @@ fn sandbox_command(spec: &Spec, scratch: &Path, marker: &Path) -> Result<Command
     let mut cmd = Command::new(tool);
     cmd.arg("-p")
         .arg(seatbelt_profile(scratch))
-        .args(["sh", "-c", WRAPPER, "harness-hook-probe"])
+        .args(["sh", "-c", WRAPPER, "probehook"])
         .arg(marker)
         .arg(spec.command);
     Ok(cmd)
@@ -659,7 +659,7 @@ fn check_dir() -> Result<PathBuf, String> {
     let base = std::env::temp_dir();
     for _ in 0..100 {
         let dir = base.join(format!(
-            "harness-hook-probe-check-{}-{}",
+            "probehook-check-{}-{}",
             std::process::id(),
             NEXT_ID.fetch_add(1, Ordering::Relaxed)
         ));

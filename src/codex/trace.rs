@@ -195,7 +195,7 @@ pub struct Options {
     pub model: Option<String>,
     pub paths: Vec<TracePath>,
     pub timeout: Duration,
-    /// The harness-hook-probe binary to add as the tracer.
+    /// The probehook binary to add as the tracer.
     pub exe: PathBuf,
 }
 

@@ -1,4 +1,4 @@
-// Adapted from harness-blast-radius (MIT), src/claude/resolve.rs.
+// Adapted from groundrules (MIT), src/claude/resolve.rs.
 //! Resolve loaded files into the settings that decide which hooks run.
 
 use std::path::PathBuf;

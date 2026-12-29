@@ -1,4 +1,4 @@
-// Adapted from harness-blast-radius (MIT), src/merge.rs.
+// Adapted from groundrules (MIT), src/merge.rs.
 //! Precedence merge of JSON documents with provenance.
 //!
 //! Documents are merged from lowest to highest precedence. Objects merge key by
