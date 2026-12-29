@@ -1,7 +1,7 @@
 //! Runs one hook command with a synthetic event on stdin, with a timeout and, by default,
 //! inside a sandbox (bubblewrap on Linux, sandbox-exec on macOS).
 //!
-//! The hook runs as `sh -c <command>` in its own process group. On timeout the whole group
+//! The hook runs as `<shell> -c <command>` (`sh` unless the harness uses another) in its own process group. On timeout the whole group
 //! is killed, so a hook that leaves a sleeping child behind still returns on time. Under
 //! isolation the command is started through a small wrapper that first creates a marker file
 //! in the scratch directory: if the marker is missing afterwards, the sandbox never started
@@ -18,10 +18,28 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
+/// The shell a harness runs hooks with, and the arguments that go before the command.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shell {
+    pub program: PathBuf,
+    pub args: Vec<String>,
+}
+
+impl Default for Shell {
+    /// `sh -c`.
+    fn default() -> Self {
+        Shell {
+            program: "sh".into(),
+            args: vec!["-c".into()],
+        }
+    }
+}
+
 /// How to run one hook.
 pub struct Spec<'a> {
-    /// Shell command, run with `sh -c` as the harness would.
+    /// Shell command, run with `shell`.
     pub command: &'a str,
+    pub shell: &'a Shell,
     /// Bytes written to the hook's stdin (the event JSON).
     pub stdin: &'a [u8],
     /// Working directory for the hook.
@@ -48,9 +66,9 @@ const MAX_POLL: Duration = Duration::from_millis(20);
 /// Appended to every sandbox failure reported by `run`.
 const NO_ISOLATE_HINT: &str = "rerun with --no-isolate to run hooks without the sandbox";
 
-/// Runs inside the sandbox: creates the marker file named by `$1`, then runs the hook
-/// command (`$2`) exactly as `sh -c <command>` would.
-const WRAPPER: &str = r#": > "$1" && shift && exec sh -c "$1""#;
+/// Runs inside the sandbox: creates the marker file named by `$1`, then runs the hook's
+/// shell and command (the remaining arguments).
+const WRAPPER: &str = r#": > "$1" && shift && exec "$@""#;
 
 /// Makes marker names and check directories unique within this process.
 static NEXT_ID: AtomicU64 = AtomicU64::new(0);
@@ -81,6 +99,7 @@ pub fn check_isolation() -> Result<(), String> {
     let dir = check_dir()?;
     let spec = Spec {
         command: "true",
+        shell: &Shell::default(),
         stdin: b"",
         cwd: &dir,
         env: &[],
@@ -147,8 +166,8 @@ fn run_checked(spec: &Spec) -> Result<RunOutput, SetupError> {
     });
     let mut cmd = match &marker {
         None => {
-            let mut c = Command::new("sh");
-            c.arg("-c").arg(spec.command);
+            let mut c = Command::new(&spec.shell.program);
+            c.args(&spec.shell.args).arg(spec.command);
             c
         }
         Some(marker) => sandbox_command(spec, &scratch, marker)?,
@@ -167,7 +186,10 @@ fn run_checked(spec: &Spec) -> Result<RunOutput, SetupError> {
         if spec.isolate {
             sandbox(launcher_error(&e))
         } else {
-            plain(format!("could not start sh: {e}"))
+            plain(format!(
+                "could not start {}: {e}",
+                spec.shell.program.display()
+            ))
         }
     })?;
     let result = supervise(&mut child, spec);
@@ -373,7 +395,7 @@ fn excerpt(stderr: &str) -> String {
 }
 
 /// Finds `name` in this process's PATH, so a hook's own PATH can't hide the sandbox tool.
-fn find_in_path(name: &str) -> Option<PathBuf> {
+pub fn find_in_path(name: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path)
         .map(|dir| dir.join(name))
@@ -437,6 +459,8 @@ fn sandbox_command(spec: &Spec, scratch: &Path, marker: &Path) -> Result<Command
     cmd.args(bwrap_args(scratch, &cwd))
         .args(["sh", "-c", WRAPPER, "probehook"])
         .arg(marker)
+        .arg(&spec.shell.program)
+        .args(&spec.shell.args)
         .arg(spec.command);
     Ok(cmd)
 }
@@ -613,6 +637,8 @@ fn sandbox_command(spec: &Spec, scratch: &Path, marker: &Path) -> Result<Command
         .arg(seatbelt_profile(scratch))
         .args(["sh", "-c", WRAPPER, "probehook"])
         .arg(marker)
+        .arg(&spec.shell.program)
+        .args(&spec.shell.args)
         .arg(spec.command);
     Ok(cmd)
 }

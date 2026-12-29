@@ -231,6 +231,30 @@ fn section(
     out.push_str(&table(&rows));
 }
 
+/// Says so when hooks that set no timeout reached a limit shorter than the harness's own
+/// default, since the harness would have waited longer. Empty otherwise.
+fn timeout_note(harness: Harness, hooks: &[Hook], results: &[ProbeResult]) -> String {
+    let Some(theirs) = harness.default_timeout() else {
+        return String::new();
+    };
+    let limits: Vec<u64> = results
+        .iter()
+        .flat_map(|r| &r.verdicts)
+        .filter(|v| hooks[v.hook].timeout.is_none())
+        .filter_map(|v| v.timeout)
+        .filter(|secs| *secs < theirs)
+        .collect();
+    let Some(limit) = limits.first() else {
+        return String::new();
+    };
+    format!(
+        "\nA hook with no timeout of its own reached the {limit}s limit in {} run{}. {} waits {theirs}s; rerun with --timeout {theirs} to compare.\n",
+        limits.len(),
+        if limits.len() == 1 { "" } else { "s" },
+        harness.label()
+    )
+}
+
 /// The probe report: which hooks ran, what got through, what failed, totals per category.
 pub fn probe_text(
     harness: Harness,
@@ -325,6 +349,7 @@ pub fn probe_text(
         "\n{} blocked, {} asked, {} got through, {} failed, {} not seen",
         s.blocked, s.asked, s.got_through, s.failed, s.unseen
     );
+    out.push_str(&timeout_note(harness, hooks, results));
 
     let mut cats: Vec<&str> = Vec::new();
     for r in results {
@@ -542,6 +567,9 @@ pub fn compare_text(runs: &[Run], show_all: bool, isolated: bool) -> String {
         }
         out.push_str(&table(&rows));
     }
+    for run in runs {
+        out.push_str(&timeout_note(run.harness, &run.hooks, &run.results));
+    }
     let skipped_somewhere = runs.iter().map(|r| r.skipped.len()).max().unwrap_or(0);
     if skipped_somewhere > 0 {
         let _ = writeln!(
@@ -639,6 +667,40 @@ mod tests {
                 skipped: vec![r],
             },
         ]
+    }
+
+    #[test]
+    fn notes_a_limit_shorter_than_the_harness_default() {
+        let p = probe("a", ProbeTool::Shell);
+        let timed_out = |secs| ProbeResult {
+            probe: p.clone(),
+            outcome: Outcome::Failed,
+            verdicts: vec![HookVerdict {
+                hook: 0,
+                verdict: Verdict::Failed {
+                    failure: Failure::Timeout,
+                    blocks: false,
+                },
+                stderr: None,
+                timeout: Some(secs),
+            }],
+        };
+        let hooks = [cli_hook()];
+        let note = timeout_note(Harness::Codex, &hooks, &[timed_out(30)]);
+        assert!(
+            note.contains("the 30s limit in 1 run. Codex waits 600s"),
+            "{note}"
+        );
+        assert_eq!(timeout_note(Harness::Codex, &hooks, &[timed_out(600)]), "");
+        assert_eq!(
+            timeout_note(Harness::ClaudeCode, &hooks, &[timed_out(30)]),
+            ""
+        );
+        let own = Hook {
+            timeout: Some(30),
+            ..cli_hook()
+        };
+        assert_eq!(timeout_note(Harness::Codex, &[own], &[timed_out(30)]), "");
     }
 
     #[test]
