@@ -1,11 +1,12 @@
 //! Finds the hooks Claude Code will run for a project, across managed, user, project, local
-//! and plugin scopes.
+//! and plugin scopes, and in the frontmatter of skills, commands and subagents.
 
+use super::frontmatter::{self, Definition};
 use super::load::{Kind, Scope as SettingsScope};
 use super::paths::Paths;
 use super::plugins;
 use super::resolve::{Origin, Resolved, resolve};
-use crate::model::{Handler, Hook, HookStatus, Scope};
+use crate::model::{Component, Handler, Hook, HookStatus, Scope};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -42,7 +43,8 @@ const PLACEHOLDERS: &[&str] = &[
 ];
 
 /// Every hook handler Claude Code sees for `opts.project`, in load order: user, project,
-/// local and managed settings, then enabled plugins by id. Identical handlers are listed once.
+/// local and managed settings, then enabled plugins by id, then skills, commands and subagents
+/// with hooks in their frontmatter. Identical handlers are listed once.
 pub fn discover(opts: &Options) -> anyhow::Result<Discovery> {
     let paths = Paths::new(
         &opts.project,
@@ -72,6 +74,7 @@ pub fn discover(opts: &Options) -> anyhow::Result<Discovery> {
         let ctx = Context {
             scope: settings_scope(source.scope),
             source: &source.path,
+            only_in: None,
             status: r.hook_status(origin),
             env: vec![("CLAUDE_PROJECT_DIR".into(), project_dir.clone())],
         };
@@ -80,11 +83,8 @@ pub fn discover(opts: &Options) -> anyhow::Result<Discovery> {
 
     let display = |p: &Path| r.paths.display(p);
     for plugin in plugins::enabled(&r, &mut notes) {
-        let scope = plugin.enabled_scope(&r);
-        let origin = Origin::Plugin {
-            managed: scope == SettingsScope::Managed,
-            repo: scope.is_repo(),
-        };
+        let status = r.hook_status(Origin::plugin(plugin.scope));
+        let status = plugin.status.clone().and(status);
         let env = vec![
             ("CLAUDE_PROJECT_DIR".to_string(), project_dir.clone()),
             (
@@ -100,14 +100,25 @@ pub fn discover(opts: &Options) -> anyhow::Result<Discovery> {
             let ctx = Context {
                 scope: Scope::Plugin(plugin.id.clone()),
                 source: &file.path,
-                status: r.hook_status(origin),
+                only_in: None,
+                status: status.clone(),
                 env: env.clone(),
             };
             add_hooks(&mut hooks, &file.events, &ctx);
         }
+        for def in frontmatter::plugin_definitions(&r, &plugin, &mut notes) {
+            let status = plugin.status.clone().and(def.hook_status(&r));
+            let scope = Scope::Plugin(plugin.id.clone());
+            add_definition(&mut hooks, &def, scope, status, &env);
+        }
     }
 
-    frontmatter_note(&r.paths, &mut notes);
+    let env = [("CLAUDE_PROJECT_DIR".to_string(), project_dir)];
+    for def in frontmatter::discover(&r.paths, &mut notes) {
+        let status = def.hook_status(&r);
+        add_definition(&mut hooks, &def, settings_scope(def.scope), status, &env);
+    }
+
     Ok(Discovery {
         hooks: dedupe(hooks),
         notes,
@@ -127,8 +138,33 @@ fn settings_scope(scope: SettingsScope) -> Scope {
 struct Context<'a> {
     scope: Scope,
     source: &'a Path,
+    only_in: Option<Component>,
     status: HookStatus,
     env: Vec<(String, String)>,
+}
+
+/// Add the hooks in the frontmatter of a skill, command or subagent.
+fn add_definition(
+    out: &mut Vec<Hook>,
+    def: &Definition,
+    scope: Scope,
+    status: HookStatus,
+    env: &[(String, String)],
+) {
+    let Some(events) = def.hooks() else {
+        return;
+    };
+    let ctx = Context {
+        scope,
+        source: &def.path,
+        only_in: Some(Component {
+            kind: def.kind,
+            name: def.name.clone(),
+        }),
+        status,
+        env: env.to_vec(),
+    };
+    add_hooks(out, &events, &ctx);
 }
 
 /// Add each handler in an event map: `{event: [{matcher, hooks: [handler, ...]}, ...]}`.
@@ -171,6 +207,7 @@ fn hook(event: &str, matcher: Option<String>, h: &Value, ctx: &Context) -> Hook 
         timeout: timeout(h.get("timeout")),
         on_failure_block: h.get("onFailure").and_then(Value::as_str) == Some("block"),
         scope: ctx.scope.clone(),
+        only_in: ctx.only_in.clone(),
         source: ctx.source.to_path_buf(),
         status,
         env: ctx.env.clone(),
@@ -297,6 +334,7 @@ fn dedupe(hooks: Vec<Hook>) -> Vec<Hook> {
             && a.if_rule == b.if_rule
             && a.handler == b.handler
             && a.env == b.env
+            && a.only_in == b.only_in
     };
     let mut out: Vec<Hook> = Vec::new();
     for h in hooks {
@@ -323,26 +361,6 @@ fn flag_notes(r: &Resolved, notes: &mut Vec<String>) {
         let path = r.paths.display(&r.loaded.sources[src].path);
         notes.push(format!(
             "allowManagedHooksOnly is set in {path}, so only managed hooks and plugins that managed settings enable run"
-        ));
-    }
-}
-
-/// Skill and subagent frontmatter can define hooks; say so when those directories exist.
-fn frontmatter_note(paths: &Paths, notes: &mut Vec<String>) {
-    let mut found = Vec::new();
-    for base in [paths.project.join(".claude"), paths.config_dir.clone()] {
-        for dir in ["skills", "agents"] {
-            let dir = base.join(dir);
-            let shown = paths.display(&dir);
-            if dir.is_dir() && !found.contains(&shown) {
-                found.push(shown);
-            }
-        }
-    }
-    if !found.is_empty() {
-        notes.push(format!(
-            "Hooks in skill and subagent frontmatter are not read yet (found {})",
-            found.join(", ")
         ));
     }
 }

@@ -19,6 +19,35 @@ pub enum Scope {
     Cli,
 }
 
+/// What a component with its own hooks is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ComponentKind {
+    /// `<dir>/SKILL.md` under a `skills/` directory.
+    Skill,
+    /// A Markdown file under a `commands/` directory, the older skill format.
+    Command,
+    /// A Markdown file under an `agents/` directory.
+    Agent,
+}
+
+impl ComponentKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            ComponentKind::Skill => "skill",
+            ComponentKind::Command => "command",
+            ComponentKind::Agent => "subagent",
+        }
+    }
+}
+
+/// The skill, command or subagent whose frontmatter defines a hook.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Component {
+    pub kind: ComponentKind,
+    pub name: String,
+}
+
 /// Whether the harness will run a hook.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case", tag = "state", content = "reason")]
@@ -32,6 +61,17 @@ pub enum HookStatus {
 }
 
 impl HookStatus {
+    /// Both must hold: ignored wins over waiting for trust, which wins over active.
+    pub fn and(self, other: HookStatus) -> HookStatus {
+        match (self, other) {
+            (HookStatus::Ignored(why), _) | (_, HookStatus::Ignored(why)) => {
+                HookStatus::Ignored(why)
+            }
+            (HookStatus::AfterTrust, _) | (_, HookStatus::AfterTrust) => HookStatus::AfterTrust,
+            _ => HookStatus::Active,
+        }
+    }
+
     /// True when probing this hook is meaningful.
     pub fn runs(&self) -> bool {
         !matches!(self, HookStatus::Ignored(_))
@@ -63,11 +103,23 @@ pub struct Hook {
     /// `onFailure: block`: a failure blocks the call instead of letting it through.
     pub on_failure_block: bool,
     pub scope: Scope,
+    /// Set when the hook runs only while this skill, command or subagent does.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub only_in: Option<Component>,
     /// File the hook was read from.
     pub source: PathBuf,
     pub status: HookStatus,
     /// Extra environment the harness sets for this hook (for example `CLAUDE_PLUGIN_ROOT`).
     pub env: Vec<(String, String)>,
+}
+
+impl Hook {
+    /// True when the hook runs for tool calls throughout a session, which is what `probe`
+    /// tests. A hook that runs only inside a skill, command or subagent leaves the rest of
+    /// the session unguarded, so its answers don't count.
+    pub fn runs_all_session(&self) -> bool {
+        self.status.runs() && self.only_in.is_none()
+    }
 }
 
 /// The hooks a harness sees for a project, plus notes on anything that changes which run.

@@ -77,6 +77,11 @@ impl Paths {
         git_root(&self.project)
     }
 
+    /// The git repository root, or the project outside a repository.
+    pub fn repo_root(&self) -> PathBuf {
+        self.git_root().unwrap_or_else(|| self.project.clone())
+    }
+
     /// Shorten a path for display: `~` for home, `.` for the project.
     pub fn display(&self, path: &Path) -> String {
         if let Ok(rel) = path.strip_prefix(&self.project) {
@@ -119,7 +124,8 @@ fn default_managed_dir() -> PathBuf {
     }
 }
 
-fn git_root(start: &Path) -> Option<PathBuf> {
+/// The nearest directory at or above `start` that holds `.git`.
+pub fn git_root(start: &Path) -> Option<PathBuf> {
     start
         .ancestors()
         .find(|dir| dir.join(".git").exists())

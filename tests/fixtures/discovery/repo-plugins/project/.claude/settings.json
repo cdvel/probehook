@@ -1,0 +1,7 @@
+{
+  "extraKnownMarketplaces": {
+    "team": { "source": { "source": "directory", "path": "./" } },
+    "remote": { "source": { "source": "github", "repo": "acme/claude-plugins" } }
+  },
+  "enabledPlugins": { "lint@team": true, "ext@team": true, "deploy@remote": true }
+}

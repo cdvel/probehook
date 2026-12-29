@@ -105,7 +105,7 @@ Claude Code and Codex block the calls the guard denies. goose reads only a `deci
 
 ### hooks
 
-Lists the hooks a harness will run for a project, from every place it reads them: for Claude Code managed policy, user, project, local and enabled plugins; for Codex managed requirements, `/etc/codex`, `CODEX_HOME`, the project's `.codex` folders and plugins; for goose user and project plugins. Each hook shows its event, matcher, command, source file and status: active, waiting for trust (the folder in Claude Code and Codex, the hook's hash in Codex), or ignored and why.
+Lists the hooks a harness will run for a project, from every place it reads them: for Claude Code managed policy, user, project, local, enabled plugins, and the frontmatter of skills, commands and subagents; for Codex managed requirements, `/etc/codex`, `CODEX_HOME`, the project's `.codex` folders and plugins; for goose user and project plugins. Each hook shows its event, matcher, command, source file and status: active, waiting for trust (the folder in Claude Code and Codex, the hook's hash in Codex), or ignored and why. Claude Code plugins include those a repository brings: folders under `.claude/skills/` with a `plugin.json`, and local marketplaces in `extraKnownMarketplaces`. A hook from frontmatter runs only while its skill, command or subagent does, so `hooks` names that component and `probe` leaves the hook out: it doesn't guard the rest of the session.
 
 <details>
 <summary><b>Options</b></summary>

@@ -147,7 +147,7 @@ pub fn run_probes(
 fn probe_one(hooks: &[Hook], probe: &Probe, opts: &Options, scratch: &Path) -> ProbeResult {
     let mut verdicts = Vec::new();
     for (i, hook) in hooks.iter().enumerate() {
-        if !hook.status.runs() || !opts.harness.fires(hook, probe, &opts.project) {
+        if !hook.runs_all_session() || !opts.harness.fires(hook, probe, &opts.project) {
             continue;
         }
         let crate::model::Handler::Command(command) = &hook.handler else {
